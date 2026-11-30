@@ -1,5 +1,7 @@
 #include "articlehtml.h"
 
+#include <QRegularExpression>
+
 #include <QStringList>
 
 namespace {
@@ -88,6 +90,43 @@ blockquote.gd-ex{margin:8px 0 8px 0;padding-left:12px;border-left:2px solid var(
     return css;
 }
 
+// Dictionary bodies are arbitrary vendor HTML: unclosed <div>/<span> let a
+// card's border "leak" into the following cards, and some dictionaries append
+// stray closing tags that would close our own wrappers. Normalise the balance.
+QString balanceTags(const QString &html)
+{
+    static const QRegularExpression tokenRe(QStringLiteral("<\\s*/?\\s*(div|span)\\b[^>]*>"),
+                                            QRegularExpression::CaseInsensitiveOption);
+    int div = 0;
+    int span = 0;
+    QString out;
+    out.reserve(html.size() + 64);
+
+    qsizetype last = 0;
+    auto it = tokenRe.globalMatch(html);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        out += html.mid(last, m.capturedStart() - last);
+        last = m.capturedEnd();
+        const QString tag = m.captured(1).toLower();
+        const bool closing = m.captured(0).trimmed().startsWith(QLatin1String("</"));
+        int &counter = (tag == QLatin1String("div")) ? div : span;
+        if (closing) {
+            if (counter == 0)
+                continue; // would escape our wrapper: drop it
+            --counter;
+            out += m.captured(0);
+        } else {
+            ++counter;
+            out += m.captured(0);
+        }
+    }
+    out += html.mid(last);
+    out += QStringLiteral("</span>").repeated(span);
+    out += QStringLiteral("</div>").repeated(div);
+    return out;
+}
+
 QString sectionHtml(const ArticleSection &section)
 {
     QString head = QStringLiteral(
@@ -98,7 +137,7 @@ QString sectionHtml(const ArticleSection &section)
         head += QStringLiteral("<span class=\"tag\">%1</span>").arg(section.tag.toHtmlEscaped());
     head += QStringLiteral("</div>");
     return QStringLiteral("<section class=\"card\">%1<div class=\"body\">%2</div></section>")
-        .arg(head, section.html);
+        .arg(head, balanceTags(section.html));
 }
 
 } // namespace

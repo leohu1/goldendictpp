@@ -20,6 +20,7 @@ qt_add_executable(goldendictpp WIN32
     src/main.cpp
     src/bridge/aquatheme.h         src/bridge/aquatheme.cpp
     src/bridge/aquaapp.h           src/bridge/aquaapp.cpp
+    src/bridge/chipdraghelper.cpp
     src/bridge/lookupcontroller.h  src/bridge/lookupcontroller.cpp
     src/bridge/historycontroller.h src/bridge/historycontroller.cpp
     src/bridge/favoritescontroller.h src/bridge/favoritescontroller.cpp

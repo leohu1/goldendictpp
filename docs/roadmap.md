@@ -47,7 +47,7 @@
 | 全文检索（"全文" tab） | ✅ | gdcore + Xapian；设置里建索引（后台+进度）；结果按词典分组、点词回跳 |
 | 翻译模式（"翻译" tab） | ✅ | 离线逐词释义；英文按词、中文前向最大匹配；按语言优选词典（英文→英汉双解，中文→现代汉语词典） |
 | 词典分组 | ✅ | 设置里新建/勾选成员；侧栏点分组过滤查询范围（持久化） |
-| 词典 Chip 排序 | ⚠️ | 右键菜单左移/右移/置顶/置底（持久化）；横向拖拽下线（见 D6 与 P0-1） |
+| 词典 Chip 排序 | ✅ | 横向拖拽改序（C++ 命中测试：QCursor::pos + QQuickItem 矩形，行感知），落点持久化；右键菜单保留作替代 |
 | 词典栏（Chip 栏）高度 | ✅ | 拖栏顶边调整，36–220（展开 60–420），持久化；交互期间关闭毛玻璃防闪 |
 | 收藏 / 生词本 | 🔶 | 可增删，无导出、无清空 |
 | 历史 | ✅ | 持久化 + 前进后退；缺单条删除/清空 |
@@ -62,12 +62,13 @@
 
 ### P0 一致性收尾（先做，避免"功能半成品"）
 
-1. **Chip 拖拽重做或正式废弃**
-   现状：右键菜单可用，拖拽下线。两条路：
-   - (a) C++ 侧做命中测试：`AquaApp`/`DictLibrary` 用 `QQuickItem::mapFromGlobal(QCursor::pos())` 取逻辑坐标，按 `chipItems()` 矩形求目标索引，QML 只负责画插入线；
-   - (b) 保留并文档化右键菜单，删除拖拽残留（`dragIndex/dropIndex/dropMarker`）。
-   *验收*：任一方案下，单行与多行都能一次拖到正确位置，或文档明确"仅右键排序"。
-   *估*：a 1 天；b 0.5 天。
+1. ~~**Chip 拖拽重做**~~ ✅ 已完成（C++ 命中测试）
+   - 新增 `ChipDragHelper`（`src/bridge/chipdraghelper.{h,cpp}`）：`QCursor::pos()` →
+     `QQuickWindow::mapFromGlobal()` → 按 `QQuickItem::mapToScene()` 快照的芯片矩形做行感知命中，
+     返回最终模型索引；QML 只画插入线并调用 `moveDictionary`。
+   - 实测：行内向右 0→3、行内向左 2→0、跨行 0→8（第二行第 4 槽）均一次到位；
+     拖拽中插入线画在目标行（`docs/screenshots/chip-drag-cpp.png`）。
+   - 调试钩子：`AQUA_DRAG_DEBUG=1` 打印每枚芯片矩形与落点计算。
 
 2. **无音频词典的可视提示**
    已验证：Oxford OALD9「带高清版图片」包 MDD 内**只有图片与样式，没有任何 .spx**（`apple__gb_1.spx` 等全部 0 B）。
@@ -116,7 +117,7 @@
 ## 5. 已知缺陷清单（不含已修复项）
 
 - 内置 MDX 解析器不可用（D1：冻结）
-- Chip 横向拖拽未实现（仅右键菜单，P0-1 待定）
+- ~~Chip 横向拖拽未实现~~ ✅ 已用 C++ 命中测试重做（P0-1 完成）
 - Oxford OALD9 该安装包**不含发音数据**（数据问题，非程序缺陷）；点喇叭会 toast 说明
 - `QMediaPlayer` 在本机不出声（已改走 QAudioSink，D4；QMediaPlayer 仅保留兜底）
 - 个别 MDX 图片资源未命中（名称无扩展名/大小写不一致）
@@ -140,3 +141,4 @@
 | `AQUA_XLATE=文本` + `AQUA_MODE=2` | 翻译页渲染 |
 | `AQUA_SHOT` / `AQUA_SHOT_WINDOW` / `AQUA_SHOT_PAGE` | 无头截图 |
 | `AQUA_CLICK_LINK=前缀` | JS 点击首个匹配链接（自定义 scheme 的 JS 导航不可靠，仅辅助） |
+| `AQUA_DRAG_DEBUG=1` | Chip 拖拽：打印芯片矩形、光标→scene 换算与落点索引 |

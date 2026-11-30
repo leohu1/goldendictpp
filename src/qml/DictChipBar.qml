@@ -109,6 +109,7 @@ GlassBar {
 
     Flow {
         id: chipsFlow
+        Component.onCompleted: chipDrag.setFlowItem(chipsFlow)
         anchors.left: barLabel.right
         anchors.leftMargin: 12
         anchors.right: metaRow.left
@@ -147,11 +148,62 @@ GlassBar {
                     cursorShape: Qt.PointingHandCursor
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
 
+                    // Drag reorder: hit-testing runs in C++ (ChipDragHelper) so no
+                    // QML coordinate conversion can drift; QML only draws the marker.
+                    onPressed: function (mouse) {
+                        if (mouse.button !== Qt.LeftButton)
+                            return;
+                        chipDrag.beginDrag(chipHost.index);
+                        dragPoll.start();
+                    }
+                    onReleased: function (mouse) {
+                        if (mouse.button !== Qt.LeftButton)
+                            return;
+                        dragPoll.stop();
+                        const dragged = chipDrag.moved();
+                        const target = chipDrag.targetIndex();
+                        console.log("AQUA-CHIPDROP from=", chipHost.index,
+                                    "to=", target, "dragged=", dragged);
+                        chipDrag.endDrag();
+                        bar.dragIndex = -1;
+                        bar.dropIndex = -1;
+                        bar.chipDragging = false;
+                        if (dragged) {
+                            if (target >= 0 && target !== chipHost.index)
+                                dictList.moveDictionary(chipHost.index, target);
+                        } else {
+                            dictList.toggle(chipHost.index);
+                        }
+                    }
+                    onCanceled: {
+                        dragPoll.stop();
+                        chipDrag.endDrag();
+                        bar.dragIndex = -1;
+                        bar.dropIndex = -1;
+                        bar.chipDragging = false;
+                    }
                     onClicked: function (mouse) {
                         if (mouse.button === Qt.RightButton)
                             chipMenu.popup();
-                        else
-                            dictList.toggle(chipHost.index);
+                    }
+
+                    Timer {
+                        id: dragPoll
+                        interval: 16
+                        repeat: true
+                        onTriggered: {
+                            const target = chipDrag.updateDrag();
+                            if (target === -2)
+                                return; // still below the drag threshold
+                            bar.dragIndex = chipDrag.sourceIndex();
+                            bar.chipDragging = true;
+                            bar.dropIndex = target;
+                            if (target >= 0) {
+                                const p = chipDrag.markerPoint();
+                                bar.dropX = p.x;
+                                bar.dropY = Math.max(4, p.y - 12);
+                            }
+                        }
                     }
 
                     Menu {

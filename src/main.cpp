@@ -13,6 +13,7 @@
 #include <QTimer>
 
 #include "bridge/aquaapp.h"
+#include "bridge/chipdraghelper.h"
 #include "bridge/aquatheme.h"
 #include "bridge/favoritescontroller.h"
 #include "bridge/historycontroller.h"
@@ -141,6 +142,7 @@ int main(int argc, char *argv[])
     LookupController lookup(&library, &theme);
     HistoryController history;
     FavoritesController favorites;
+    ChipDragHelper chipDrag;
 
     QObject::connect(&lookup, &LookupController::searched, &history,
                      [&lookup, &history](const QString &word) {
@@ -332,6 +334,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("aqua"), &meta);
     engine.rootContext()->setContextProperty(QStringLiteral("lookup"), &lookup);
     engine.rootContext()->setContextProperty(QStringLiteral("dictList"), &library);
+    engine.rootContext()->setContextProperty(QStringLiteral("chipDrag"), &chipDrag);
     engine.rootContext()->setContextProperty(QStringLiteral("history"), &history);
     engine.rootContext()->setContextProperty(QStringLiteral("favorites"), &favorites);
     engine.rootContext()->setContextProperty(

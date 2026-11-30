@@ -4,6 +4,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QHash>
+#include <QSet>
 #include <QAudioOutput>
 #include <QBuffer>
 #include <QDirIterator>
@@ -248,7 +249,19 @@ DictLibrary::DictLibrary(QObject *parent)
                 m_folders << p;
         }
     }
+    // Load persisted groups (name -> member dictionary paths) before scanning so
+    // the active group filter is available to the first lookup.
+    const QStringList storedGroups =
+        m_settings.value(QStringLiteral("groups/names")).toStringList();
+    for (const QString &name : storedGroups) {
+        if (name.isEmpty())
+            continue;
+        m_groups.insert(name, m_settings.value(QStringLiteral("groups/") + name).toStringList());
+    }
+    m_activeGroup = m_settings.value(QStringLiteral("groups/active")).toString();
+
     rescan();
+    applySavedOrder();
 }
 
 int DictLibrary::rowCount(const QModelIndex &parent) const
@@ -542,6 +555,15 @@ QString DictLibrary::defaultFolder() const
 void DictLibrary::persist()
 {
     m_settings.setValue(QStringLiteral("dictFolders"), m_folders);
+    m_settings.setValue(QStringLiteral("groups/names"), m_groups.keys());
+    for (auto it = m_groups.cbegin(); it != m_groups.cend(); ++it)
+        m_settings.setValue(QStringLiteral("groups/") + it.key(), it.value());
+    m_settings.setValue(QStringLiteral("groups/active"), m_activeGroup);
+    QStringList order;
+    order.reserve(m_dicts.size());
+    for (const auto &d : m_dicts)
+        order << d.ifoPath;
+    m_settings.setValue(QStringLiteral("dictOrder"), order);
     // Explicit sync: diagnostic paths terminate with _exit() and never run
     // QSettings' destructor, which is where the write buffer would flush.
     m_settings.sync();
@@ -557,6 +579,8 @@ QVector<ArticleSection> DictLibrary::lookup(const QString &word, int maxPerDict)
     QVector<ArticleSection> sections;
     for (const auto &d : m_dicts) {
         if (!d.enabled || !d.valid || !d.source)
+            continue;
+        if (!visibleInGroup(d))
             continue;
         const auto hits = d.source->lookup(word, maxPerDict);
         if (hits.isEmpty())
@@ -588,6 +612,8 @@ QStringList DictLibrary::suggestions(const QString &prefix, int max) const
     QStringList out;
     for (const auto &d : m_dicts) {
         if (!d.enabled || !d.valid || !d.source)
+            continue;
+        if (!visibleInGroup(d))
             continue;
         for (const QString &w : d.source->suggestions(prefix, max)) {
             // Some engines return "nearest" entries rather than true prefixes;
@@ -708,6 +734,8 @@ QVariantList DictLibrary::fullTextSearch(const QString &query, int maxPerDict)
         return grouped;
     for (const auto &d : m_dicts) {
         if (!d.enabled || !d.valid || !d.source || !d.source->hasFullTextIndex())
+            continue;
+        if (!visibleInGroup(d))
             continue;
         const QStringList words = d.source->fullText(q, maxPerDict);
         if (words.isEmpty())
@@ -906,4 +934,144 @@ bool DictLibrary::playArticleSound(const QString &url)
     m_player->setSourceDevice(m_audioBuffer.get(), QUrl());
     m_player->play();
     return true;
+}
+// =====================================================================
+// Dictionary groups + chip ordering
+// =====================================================================
+
+bool DictLibrary::visibleInGroup(const DictHandle &handle) const
+{
+    if (m_activeGroup.isEmpty())
+        return true;
+    const auto it = m_groups.constFind(m_activeGroup);
+    if (it == m_groups.constEnd())
+        return true;
+    return it.value().contains(handle.ifoPath);
+}
+
+void DictLibrary::setActiveGroup(const QString &name)
+{
+    const QString clean = (name == QLatin1String("全部词典")) ? QString() : name;
+    if (m_activeGroup == clean)
+        return;
+    m_activeGroup = clean;
+    m_settings.setValue(QStringLiteral("groups/active"), m_activeGroup);
+    m_settings.sync();
+    emit activeGroupChanged();
+    emit countChanged();
+}
+
+QStringList DictLibrary::groupNames() const
+{
+    return m_groups.keys();
+}
+
+int DictLibrary::groupCount(const QString &name) const
+{
+    if (name.isEmpty() || name == QLatin1String("全部词典"))
+        return enabledCount();
+    const auto it = m_groups.constFind(name);
+    if (it == m_groups.constEnd())
+        return 0;
+    int count = 0;
+    for (const auto &d : m_dicts)
+        if (d.enabled && it.value().contains(d.ifoPath))
+            ++count;
+    return count;
+}
+
+void DictLibrary::createGroup(const QString &name)
+{
+    const QString clean = name.trimmed();
+    if (clean.isEmpty() || m_groups.contains(clean))
+        return;
+    m_groups.insert(clean, QStringList());
+    persist();
+    emit groupsChanged();
+}
+
+void DictLibrary::deleteGroup(const QString &name)
+{
+    if (!m_groups.contains(name))
+        return;
+    m_groups.remove(name);
+    if (m_activeGroup == name)
+        setActiveGroup(QString());
+    persist();
+    emit groupsChanged();
+}
+
+QStringList DictLibrary::groupMembers(const QString &name) const
+{
+    return m_groups.value(name);
+}
+
+void DictLibrary::setGroupMember(const QString &name, const QString &path, bool member)
+{
+    if (!m_groups.contains(name))
+        return;
+    QStringList &members = m_groups[name];
+    if (member) {
+        if (!members.contains(path))
+            members << path;
+    } else {
+        members.removeAll(path);
+    }
+    persist();
+    emit groupsChanged();
+    emit countChanged();
+}
+
+QStringList DictLibrary::dictionaryPaths() const
+{
+    QStringList paths;
+    paths.reserve(m_dicts.size());
+    for (const auto &d : m_dicts)
+        paths << d.ifoPath;
+    return paths;
+}
+
+QString DictLibrary::dictionaryPathAt(int row) const
+{
+    if (row < 0 || row >= m_dicts.size())
+        return {};
+    return m_dicts.at(row).ifoPath;
+}
+
+void DictLibrary::moveDictionary(int from, int to)
+{
+    if (from == to || from < 0 || to < 0 || from >= m_dicts.size() || to >= m_dicts.size())
+        return;
+    beginMoveRows(QModelIndex(), from, from, QModelIndex(),
+                  to > from ? to + 1 : to);
+    m_dicts.move(from, to);
+    endMoveRows();
+    persist();
+    bumpRevision();
+    emit countChanged();
+}
+
+void DictLibrary::applySavedOrder()
+{
+    const QStringList order = m_settings.value(QStringLiteral("dictOrder")).toStringList();
+    if (order.isEmpty() || m_dicts.size() < 2)
+        return;
+    QVector<DictHandle> sorted;
+    QSet<QString> used;
+    sorted.reserve(m_dicts.size());
+    for (const QString &path : order) {
+        if (used.contains(path))
+            continue;
+        for (const auto &d : m_dicts) {
+            if (d.ifoPath == path) {
+                sorted.append(d);
+                used.insert(path);
+                break;
+            }
+        }
+    }
+    if (sorted.size() == m_dicts.size()) {
+        m_dicts = sorted;
+        bumpRevision();
+    }
 }

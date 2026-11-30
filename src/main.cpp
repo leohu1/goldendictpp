@@ -151,6 +151,26 @@ int main(int argc, char *argv[])
         library.addFolder(qEnvironmentVariable("AQUA_TEST_ADD_FOLDER"));
     }
 
+    // AQUA_MAKE_GROUP="名称:路径1|路径2" : create/populate a group (test hook).
+    if (qEnvironmentVariableIsSet("AQUA_MAKE_GROUP")) {
+        const QString spec = qEnvironmentVariable("AQUA_MAKE_GROUP");
+        const int colon = spec.indexOf(QLatin1Char(':'));
+        if (colon > 0) {
+            const QString name = spec.left(colon);
+            const QStringList paths = spec.mid(colon + 1).split(QLatin1Char('|'), Qt::SkipEmptyParts);
+            library.createGroup(name);
+            for (const QString &p : paths)
+                library.setGroupMember(name, p, true);
+        }
+    }
+    if (qEnvironmentVariableIsSet("AQUA_SET_GROUP"))
+        library.setActiveGroup(qEnvironmentVariable("AQUA_SET_GROUP"));
+    if (qEnvironmentVariableIsSet("AQUA_MOVE_DICT")) {
+        const QStringList parts = qEnvironmentVariable("AQUA_MOVE_DICT").split(QLatin1Char(','));
+        if (parts.size() == 2)
+            library.moveDictionary(parts.at(0).toInt(), parts.at(1).toInt());
+    }
+
     // AQUA_DIAG=1: print what the dictionary library could load, then exit.
     if (qEnvironmentVariableIsSet("AQUA_DIAG")) {
         {
@@ -164,6 +184,16 @@ int main(int argc, char *argv[])
                         QLatin1String(" | "))));
         }
         fprintf(stdout, "%s\n", qPrintable(mdictRipemdSelfTest()));
+        fprintf(stdout, "GROUP names=<%s> active=<%s>\n",
+                qPrintable(library.groupNames().join(QLatin1String(" | "))),
+                qPrintable(library.activeGroup()));
+        {
+            const QStringList order = library.dictionaryPaths();
+            QStringList head;
+            for (int i = 0; i < order.size() && i < 5; ++i)
+                head << QFileInfo(order.at(i)).fileName();
+            fprintf(stdout, "ORDER first5=<%s>\n", qPrintable(head.join(QLatin1String(" | "))));
+        }
         fprintf(stdout, "DIAG dicts=%d enabled=%d words=%d folders=%d\n",
                 library.rowCount(), library.enabledCount(), library.totalWords(),
                 int(library.folders().size()));

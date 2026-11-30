@@ -13,7 +13,7 @@ Rectangle {
 
     readonly property var pages: [qsTr("查询"), qsTr("收藏"), qsTr("历史"), qsTr("生词本")]
     readonly property var pageIcons: ["search", "star", "clock", "book"]
-    readonly property var groups: aqua.groupNames
+    readonly property var groups: [qsTr("全部词典")].concat(dictList.groupNames)
     readonly property var groupColors: ["accent", "green", "orange", "purple"]
 
     color: Theme.sidebar
@@ -73,9 +73,10 @@ Rectangle {
                 required property string modelData
 
                 label: modelData
-                swatch: Theme[sidebar.groupColors[index % sidebar.groupColors.length]]
-                active: aqua.groupName === modelData
-                count: -1
+                swatch: index === 0 ? Theme.accent
+                                    : Theme[sidebar.groupColors[(index - 1) % (sidebar.groupColors.length - 1) + 1]]
+                active: index === 0 ? dictList.activeGroup === "" : dictList.activeGroup === modelData
+                count: index === 0 ? dictList.enabledCount : dictList.groupCount(modelData)
                 onPageActivated: sidebar.groupPicked(modelData)
             }
         }

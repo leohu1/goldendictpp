@@ -134,7 +134,8 @@ ApplicationWindow {
                 root.page = index === 0 ? "lookup" : (index === 1 ? "favorites" : "history");
             }
             onGroupPicked: function (name) {
-                aqua.groupName = name;
+                dictList.activeGroup = (name === qsTr("全部词典")) ? "" : name;
+                lookup.rerender();
             }
         }
 
@@ -531,7 +532,7 @@ ApplicationWindow {
 
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: aqua.groupName
+                        text: dictList.activeGroup === "" ? qsTr("全部词典") : dictList.activeGroup
                         font.pixelSize: 13
                         color: Theme.label
                     }

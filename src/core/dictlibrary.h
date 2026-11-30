@@ -36,6 +36,8 @@ class DictLibrary : public QAbstractListModel
     Q_PROPERTY(int ftsTotalCount READ ftsTotalCount NOTIFY ftsStatusChanged)
     Q_PROPERTY(bool ftsIndexing READ ftsIndexing NOTIFY ftsStatusChanged)
     Q_PROPERTY(QString ftsProgressText READ ftsProgressText NOTIFY ftsStatusChanged)
+    Q_PROPERTY(QStringList groupNames READ groupNames NOTIFY groupsChanged)
+    Q_PROPERTY(QString activeGroup READ activeGroup WRITE setActiveGroup NOTIFY activeGroupChanged)
 
 public:
     enum Roles {
@@ -97,6 +99,20 @@ public:
     // resolver the UI uses (AQUA_LINK_PROBE).
     Q_INVOKABLE QVariantMap linkStats(const QString &word, int maxSamples = 20);
 
+    // ---- dictionary groups (persisted in settings.ini) ----
+    QStringList groupNames() const;
+    QString activeGroup() const { return m_activeGroup; }
+    void setActiveGroup(const QString &name);
+    Q_INVOKABLE int groupCount(const QString &name) const;
+    Q_INVOKABLE void createGroup(const QString &name);
+    Q_INVOKABLE void deleteGroup(const QString &name);
+    Q_INVOKABLE QStringList groupMembers(const QString &name) const;
+    Q_INVOKABLE void setGroupMember(const QString &name, const QString &path, bool member);
+    Q_INVOKABLE QStringList dictionaryPaths() const;
+    Q_INVOKABLE QString dictionaryPathAt(int row) const;
+    // Chip drag reordering.
+    Q_INVOKABLE void moveDictionary(int from, int to);
+
     // Plays an article sound link (sound://x.mp3, snd://, gdau://<id>/path).
     // Resolves the bytes from the owning dictionary's .mdd. Returns false when
     // nothing could be played.
@@ -114,12 +130,16 @@ public:
 
 signals:
     void ftsStatusChanged();
+    void groupsChanged();
+    void activeGroupChanged();
     void countChanged();
 
 private:
     std::unique_ptr<QMediaPlayer> m_player;
     std::unique_ptr<QAudioOutput> m_audioOutput;
     std::unique_ptr<QBuffer> m_audioBuffer;
+    QHash<QString, QStringList> m_groups;
+    QString m_activeGroup;
     bool m_ftsIndexing = false;
     QString m_ftsProgressText;
     struct DictHandle
@@ -136,6 +156,8 @@ private:
 
     bool loadHandle(DictHandle &handle, QStringList *errors);
     int indexOfSource(const std::shared_ptr<DictSource> &source) const;
+    bool visibleInGroup(const DictHandle &handle) const;
+    void applySavedOrder();
     void persist();
     void bumpRevision();
 

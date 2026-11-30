@@ -30,6 +30,89 @@ ApplicationWindow {
     title: qsTr("Aqua 设置")
     color: Theme.window
 
+    Dialog {
+        id: newGroupDialog
+        title: qsTr("新建分组")
+        modal: true
+        anchors.centerIn: parent
+        width: 320
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        background: Rectangle { color: Theme.surface1; radius: 12; border.color: Theme.separator }
+
+        TextField {
+            id: groupNameField
+            width: parent.width
+            placeholderText: qsTr("分组名称，如 英汉双解")
+            onAccepted: newGroupDialog.accept()
+        }
+
+        onAccepted: {
+            if (groupNameField.text.trim().length > 0)
+                dictList.createGroup(groupNameField.text.trim());
+        }
+    }
+
+    Dialog {
+        id: groupEditor
+        title: qsTr("分组：%1").arg(groupPicker.currentText)
+        modal: true
+        anchors.centerIn: parent
+        width: 520
+        height: 460
+        standardButtons: Dialog.Close
+        background: Rectangle { color: Theme.surface1; radius: 12; border.color: Theme.separator }
+
+        Column {
+            spacing: 8
+            width: parent.width
+
+            Row {
+                spacing: 8
+                ComboBox {
+                    id: groupPicker
+                    width: 220
+                    model: dictList.groupNames
+                }
+                AquaButton {
+                    text: qsTr("删除分组")
+                    onClicked: {
+                        if (groupPicker.currentText.length > 0)
+                            dictList.deleteGroup(groupPicker.currentText);
+                        groupPicker.model = dictList.groupNames;
+                    }
+                }
+            }
+
+            Text {
+                text: qsTr("勾选该分组包含的词典")
+                font.pixelSize: 11
+                color: Theme.label3
+            }
+
+            ListView {
+                id: groupMemberList
+                width: parent.width
+                height: 300
+                clip: true
+                model: dictList
+                spacing: 2
+
+                ScrollBar.vertical: ScrollBar {}
+
+                delegate: CheckBox {
+                    required property int index
+                    required property string name
+                    required property string path
+
+                    text: name
+                    width: groupMemberList.width
+                    checked: dictList.groupMembers(groupPicker.currentText).indexOf(path) >= 0
+                    onToggled: dictList.setGroupMember(groupPicker.currentText, path, checked)
+                }
+            }
+        }
+    }
+
     Component.onCompleted: {
         // Screenshot/testing hook: jump straight to a page (e.g. "dicts").
         if (typeof shotPage !== "undefined" && shotPage.length > 0)
@@ -256,6 +339,38 @@ ApplicationWindow {
                                 AquaButton {
                                     text: qsTr("重新扫描")
                                     onClicked: dictList.rescan()
+                                }
+                            }
+                        }
+
+                        // ---- groups ----
+                        SettingsRow {
+                            label: qsTr("分组 %1 个").arg(dictList.groupNames.length)
+                            hint: qsTr("按分组过滤查询；当前：%1")
+                                      .arg(dictList.activeGroup === "" ? qsTr("全部词典")
+                                                                       : dictList.activeGroup)
+
+                            Row {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 8
+
+                                AquaButton {
+                                    text: qsTr("新建分组")
+                                    onClicked: {
+                                        groupNameField.text = "";
+                                        newGroupDialog.open();
+                                    }
+                                }
+                                AquaButton {
+                                    text: qsTr("管理成员")
+                                    enabled: dictList.groupNames.length > 0
+                                    onClicked: {
+                                        groupPicker.currentIndex = 0;
+                                        groupPicker.model = dictList.groupNames;
+                                        groupEditor.open();
+                                    }
                                 }
                             }
                         }

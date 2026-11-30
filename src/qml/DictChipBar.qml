@@ -42,16 +42,65 @@ GlassBar {
         Repeater {
             model: dictList
 
-            DictChip {
+            Item {
+                id: chipHost
                 required property int index
                 required property string name
                 required property string colorKey
                 required property bool enabled
 
-                chipName: name
-                chipColorKey: colorKey
-                chipOn: enabled
-                onClicked: dictList.toggle(index)
+                width: chip.implicitWidth
+                height: chip.implicitHeight
+                opacity: chipDrag.active ? 0.65 : 1
+
+                DictChip {
+                    id: chip
+                    anchors.fill: parent
+                    chipName: chipHost.name
+                    chipColorKey: chipHost.colorKey
+                    chipOn: chipHost.enabled
+                    onClicked: dictList.toggle(chipHost.index)
+                }
+
+                // Drag horizontally to reorder; the model is updated live so the
+                // Flow re-lays out and the order is persisted by DictLibrary.
+                DragHandler {
+                    id: chipDrag
+                    target: null
+                    xAxis.enabled: true
+                    yAxis.enabled: false
+                    dragThreshold: 8
+
+                    property int draggedIndex: -1
+
+                    onActiveChanged: {
+                        draggedIndex = active ? chipHost.index : -1;
+                    }
+                    onCentroidChanged: {
+                        if (!active || draggedIndex < 0)
+                            return;
+                        const p = chipHost.mapToItem(chipsFlow, centroid.position.x, 0);
+                        let target = draggedIndex;
+                        let best = Number.MAX_VALUE;
+                        for (let i = 0; i < chipsFlow.children.length; ++i) {
+                            const c = chipsFlow.children[i];
+                            if (!c.visible || c === chipHost)
+                                continue;
+                            const mid = c.x + c.width / 2;
+                            const d = Math.abs(p.x - mid);
+                            if (d < best) {
+                                best = d;
+                                target = c.index;
+                            }
+                        }
+                        if (p.x < 0)
+                            target = 0;
+                        if (target !== draggedIndex && target >= 0) {
+                            dictList.moveDictionary(draggedIndex, target);
+                            draggedIndex = target;
+                        }
+                    }
+                }
             }
         }
     }

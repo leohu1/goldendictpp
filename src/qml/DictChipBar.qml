@@ -157,9 +157,12 @@ GlassBar {
                         const fs = chipsFlow.mapToItem(null, 0, 0);
                         return Qt.point(ps.x - fs.x, ps.y - fs.y);
                     }
-                    function targetUnder(mx, my) {
+                    // Nearest chip plus whether the pointer is past its centre: that
+                    // gives "insert before / insert after" semantics instead of
+                    // always landing on the target's slot (which felt off by one).
+                    function targetInfo(mx, my) {
                         const p = flowPoint(mx, my);
-                        let best = -1;
+                        let best = null;
                         let bestD = Number.MAX_VALUE;
                         let pos = 0;
                         for (let i = 0; i < chipsFlow.children.length; ++i) {
@@ -171,11 +174,23 @@ GlassBar {
                             const d = dx * dx + dy * dy;
                             if (d < bestD) {
                                 bestD = d;
-                                best = pos;
+                                best = { index: pos, after: p.x > c.x + c.width / 2 };
                             }
                             ++pos;
                         }
                         return best;
+                    }
+
+                    function moveToTarget(info) {
+                        if (!info)
+                            return;
+                        const from = chipHost.index;
+                        let to = info.index + (info.after ? 1 : 0);
+                        if (to > from)
+                            to -= 1;
+                        to = Math.max(0, Math.min(dictList.totalCount - 1, to));
+                        if (to !== from)
+                            dictList.moveDictionary(from, to);
                     }
 
 
@@ -195,8 +210,8 @@ GlassBar {
                             bar.chipDragging = true;
                         }
                         if (dragging) {
-                            const idx = targetUnder(mouse.x, mouse.y);
-                            bar.dropIndex = idx;
+                            const info = targetInfo(mouse.x, mouse.y);
+                            bar.dropIndex = info ? info.index : -1;
                             const p2 = flowPoint(mouse.x, mouse.y);
                             bar.dropX = p2.x;
                             bar.dropY = p2.y - 12;
@@ -204,9 +219,7 @@ GlassBar {
                     }
                     onReleased: function (mouse) {
                         if (dragging) {
-                            const target = targetUnder(mouse.x, mouse.y);
-                            if (target >= 0 && target !== chipHost.index)
-                                dictList.moveDictionary(chipHost.index, target);
+                            moveToTarget(targetInfo(mouse.x, mouse.y));
                         } else {
                             dictList.toggle(chipHost.index);
                         }

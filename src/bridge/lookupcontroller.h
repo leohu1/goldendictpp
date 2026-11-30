@@ -22,6 +22,8 @@ class LookupController : public QObject
     Q_PROPERTY(int sectionCount READ sectionCount NOTIFY pageHtmlChanged)
     Q_PROPERTY(int topInset READ topInset WRITE setTopInset NOTIFY insetsChanged)
     Q_PROPERTY(int bottomInset READ bottomInset WRITE setBottomInset NOTIFY insetsChanged)
+    Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY navigationChanged)
+    Q_PROPERTY(bool canGoForward READ canGoForward NOTIFY navigationChanged)
 
 public:
     LookupController(DictLibrary *library, AquaTheme *theme, QObject *parent = nullptr);
@@ -40,7 +42,12 @@ public:
     int bottomInset() const { return m_bottomInset; }
     void setBottomInset(int value);
 
+    bool canGoBack() const { return !m_backStack.isEmpty(); }
+    bool canGoForward() const { return !m_forwardStack.isEmpty(); }
+
     Q_INVOKABLE void submit(const QString &word);
+    Q_INVOKABLE void goBack();
+    Q_INVOKABLE void goForward();
     Q_INVOKABLE void rerender();
     Q_INVOKABLE void welcome();
 
@@ -52,8 +59,10 @@ signals:
     void searched(const QString &word);
     void pageHtmlChanged();
     void insetsChanged();
+    void navigationChanged();
 
 private:
+    void navigateTo(const QString &word);
     void rebuildSuggestions();
     void buildPage();
 
@@ -63,6 +72,8 @@ private:
     QString m_currentWord;
     int m_mode = 0;
     QStringList m_suggestions;
+    QStringList m_backStack;
+    QStringList m_forwardStack;
     QString m_html;
     QVariantList m_sectionNames;
     int m_topInset = 110;

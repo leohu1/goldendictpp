@@ -213,6 +213,23 @@ int main(int argc, char *argv[])
         profile->installUrlSchemeHandler("bres", new BresSchemeHandler(profile));
 #endif
 
+    // AQUA_WORDS="a,b" + AQUA_NAV=back|forward : exercise the history stack in
+    // headless runs (submit both words, then navigate).
+    if (qEnvironmentVariableIsSet("AQUA_WORDS")) {
+        const QStringList words = qEnvironmentVariable("AQUA_WORDS").split(QLatin1Char(','), Qt::SkipEmptyParts);
+        int delay = 400;
+        for (const QString &w : words) {
+            const QString word = w.trimmed();
+            QTimer::singleShot(delay, &lookup, [&lookup, word] { lookup.submit(word); });
+            delay += 500;
+        }
+        const QString nav = qEnvironmentVariable("AQUA_NAV");
+        if (nav == QLatin1String("back"))
+            QTimer::singleShot(delay + 400, &lookup, [&lookup] { lookup.goBack(); });
+        else if (nav == QLatin1String("forward"))
+            QTimer::singleShot(delay + 400, &lookup, [&lookup] { lookup.goForward(); });
+    }
+
     // AQUA_DUMP_HTML=<file> : write the last rendered article HTML for debugging.
     if (qEnvironmentVariableIsSet("AQUA_DUMP_HTML")) {
         const QString dumpPath = qEnvironmentVariable("AQUA_DUMP_HTML");

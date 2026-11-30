@@ -58,6 +58,15 @@ ApplicationWindow {
         onActivated: searchField.inputItem.forceActiveFocus()
     }
     Shortcut {
+        sequence: "Alt+Left"
+        onActivated: lookup.goBack()
+    }
+    Shortcut {
+        sequence: "Alt+Right"
+        onActivated: lookup.goForward()
+    }
+
+    Shortcut {
         sequence: "Ctrl+D"
         onActivated: favorites.toggle(lookup.currentWord)
     }
@@ -446,10 +455,14 @@ ApplicationWindow {
             AquaIconButton {
                 icon: "back"
                 tooltip: qsTr("后退 (Alt+←)")
+                enabled: lookup.canGoBack
+                onClicked: lookup.goBack()
             }
             AquaIconButton {
                 icon: "forward"
                 tooltip: qsTr("前进 (Alt+→)")
+                enabled: lookup.canGoForward
+                onClicked: lookup.goForward()
             }
         }
 

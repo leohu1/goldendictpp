@@ -34,5 +34,8 @@ signals:
     void countChanged();
 
 private:
+    void load();
+    void save() const;
+
     QList<HistoryEntry> m_entries;
 };

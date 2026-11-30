@@ -1,12 +1,45 @@
 #include "historycontroller.h"
 
+#include <QSettings>
+
+#include "settingspath.h"
+
 namespace {
 constexpr int kMaxEntries = 100;
-}
+constexpr auto kKey = "history/entries";
+} // namespace
 
 HistoryController::HistoryController(QObject *parent)
     : QAbstractListModel(parent)
 {
+    load();
+}
+
+void HistoryController::load()
+{
+    QSettings settings(aquaSettingsPath(), QSettings::IniFormat);
+    const QStringList stored = settings.value(QLatin1String(kKey)).toStringList();
+    m_entries.reserve(stored.size());
+    for (const QString &line : stored) {
+        // term \t epoch \t hits
+        const QStringList parts = line.split(QLatin1Char('\t'));
+        if (parts.size() < 3)
+            continue;
+        m_entries.append({parts.at(0), parts.at(1).toLongLong(), parts.at(2).toInt()});
+    }
+    if (!m_entries.isEmpty())
+        emit countChanged();
+}
+
+void HistoryController::save() const
+{
+    QStringList stored;
+    stored.reserve(m_entries.size());
+    for (const HistoryEntry &e : m_entries)
+        stored << QStringLiteral("%1\t%2\t%3").arg(e.term).arg(e.epoch).arg(e.hits);
+    QSettings settings(aquaSettingsPath(), QSettings::IniFormat);
+    settings.setValue(QLatin1String(kKey), stored);
+    settings.sync();
 }
 
 int HistoryController::rowCount(const QModelIndex &parent) const
@@ -60,6 +93,7 @@ void HistoryController::add(const QString &term, int hits)
         m_entries[0].hits = hits;
         const QModelIndex idx = index(0);
         emit dataChanged(idx, idx, {EpochRole, HitsRole, TimeStrRole, DateStrRole});
+        save();
         return;
     }
     beginInsertRows(QModelIndex(), 0, 0);
@@ -68,6 +102,7 @@ void HistoryController::add(const QString &term, int hits)
         m_entries.removeLast();
     endInsertRows();
     emit countChanged();
+    save();
 }
 
 void HistoryController::clear()
@@ -78,4 +113,5 @@ void HistoryController::clear()
     m_entries.clear();
     endResetModel();
     emit countChanged();
+    save();
 }

@@ -60,6 +60,14 @@ void LookupController::submit(const QString &word)
     const QString trimmed = word.trimmed();
     if (trimmed.isEmpty())
         return;
+
+    // User-driven navigation: remember where we came from.
+    if (!m_currentWord.isEmpty() && m_currentWord != trimmed)
+        m_backStack.append(m_currentWord);
+    if (!m_currentWord.isEmpty() && m_currentWord != trimmed)
+        m_forwardStack.clear();
+    if (!m_backStack.isEmpty() || !m_forwardStack.isEmpty())
+        emit navigationChanged();
     if (m_query != trimmed) {
         m_query = trimmed;
         emit queryChanged();
@@ -75,6 +83,42 @@ void LookupController::submit(const QString &word)
     m_suggestions.clear();
     emit suggestionsChanged();
     emit searched(trimmed);
+}
+
+void LookupController::goBack()
+{
+    if (m_backStack.isEmpty())
+        return;
+    if (!m_currentWord.isEmpty())
+        m_forwardStack.append(m_currentWord);
+    const QString target = m_backStack.takeLast();
+    emit navigationChanged();
+    navigateTo(target);
+}
+
+void LookupController::goForward()
+{
+    if (m_forwardStack.isEmpty())
+        return;
+    if (!m_currentWord.isEmpty())
+        m_backStack.append(m_currentWord);
+    const QString target = m_forwardStack.takeLast();
+    emit navigationChanged();
+    navigateTo(target);
+}
+
+void LookupController::navigateTo(const QString &word)
+{
+    if (word.isEmpty())
+        return;
+    if (m_query != word) {
+        m_query = word;
+        emit queryChanged();
+    }
+    m_currentWord = word;
+    emit currentWordChanged();
+    buildPage();
+    emit searched(word);
 }
 
 void LookupController::rerender()

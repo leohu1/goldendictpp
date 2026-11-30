@@ -10,7 +10,7 @@ Window {
 
     width: 480
     height: 360
-    flags: Qt.Tool | Qt.FramelessWindowHint
+    // Tool window: never takes OS activation, so it cannot steal the keyboard\n    // from the main window's search field.\n    flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus
     color: "transparent"
     title: qsTr("Aqua 取词")
     visible: false

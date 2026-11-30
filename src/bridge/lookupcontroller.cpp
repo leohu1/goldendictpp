@@ -1,5 +1,8 @@
 #include "lookupcontroller.h"
 
+#include <QDebug>
+#include <QElapsedTimer>
+
 #include "aquatheme.h"
 #include "core/articlehtml.h"
 #include "core/dictlibrary.h"
@@ -168,12 +171,16 @@ void LookupController::buildPage()
 
 void LookupController::rebuildSuggestions()
 {
+    QElapsedTimer timer;
+    timer.start();
     QStringList result;
     const QString q = m_query.trimmed();
     if (!q.isEmpty()) {
         if (m_library && m_library->hasDicts())
             result = m_library->suggestions(q, 6);
     }
+    qDebug("AQUA-SUGGEST %.1f ms -> %lld results", double(timer.nsecsElapsed()) / 1e6,
+           (long long)result.size());
     if (result == m_suggestions)
         return;
     m_suggestions = result;

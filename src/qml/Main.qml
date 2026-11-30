@@ -477,7 +477,16 @@ ApplicationWindow {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.verticalCenter: parent.verticalCenter
             width: Math.min(600, root.width * 0.44)
-            text: lookup.query
+            // One-way from the controller into the field only when it differs:
+            // binding `text` outright plus assigning on textEdited breaks the
+            // binding (and then back/forward/hotkey updates never reach the field).
+            Connections {
+                target: lookup
+                function onQueryChanged() {
+                    if (searchField.inputItem.text !== lookup.query)
+                        searchField.inputItem.text = lookup.query;
+                }
+            }
             onTextEdited: lookup.query = text
             suggestions: lookup.suggestions
             modeIndex: lookup.mode

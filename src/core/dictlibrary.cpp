@@ -478,6 +478,10 @@ QStringList DictLibrary::suggestions(const QString &prefix, int max) const
         if (!d.enabled || !d.valid || !d.source)
             continue;
         for (const QString &w : d.source->suggestions(prefix, max)) {
+            // Some engines return "nearest" entries rather than true prefixes;
+            // only keep headwords that really start with what was typed.
+            if (!w.startsWith(prefix, Qt::CaseInsensitive))
+                continue;
             if (!out.contains(w, Qt::CaseInsensitive))
                 out.append(w);
             if (out.size() >= max)

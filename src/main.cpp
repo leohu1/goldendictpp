@@ -112,8 +112,12 @@ int main(int argc, char *argv[])
         qputenv("QTWEBENGINE_CHROMIUM_FLAGS",
                 "--no-sandbox --disable-gpu --disable-gpu-compositing --disable-dev-shm-usage");
 #endif
-        qInstallMessageHandler(fileMessageHandler);
     }
+
+    // File logging also works for interactive runs: AQUA_LOG=<path> alone is
+    // enough to capture qDebug/qWarning output.
+    if (smoke || qEnvironmentVariableIsSet("AQUA_LOG"))
+        qInstallMessageHandler(fileMessageHandler);
 
 #ifdef GDPP_WITH_WEBENGINE
 #ifdef GDPP_WITH_GDCCORE

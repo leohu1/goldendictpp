@@ -54,7 +54,7 @@ AquaApp::AquaApp(QObject *parent)
     , m_settings(QStringLiteral("GoldenDictPP"), QStringLiteral("Aqua"))
 {
     m_scanPopupEnabled =
-        m_settings.value(QStringLiteral("scan/enabled"), true).toBool();
+        m_settings.value(QStringLiteral("scan/enabled"), false).toBool();
     m_scanPopupAutoHide =
         m_settings.value(QStringLiteral("scan/autoHide"), true).toBool();
 
@@ -66,9 +66,12 @@ void AquaApp::onClipboardChanged()
 {
     if (!m_scanPopupEnabled)
         return;
-    // Only react when the user is working in another app (classic GoldenDict
-    // "select + copy" scanning). Skip when one of our windows owns focus.
-    if (QGuiApplication::focusWindow())
+    // Only react while another application is in the foreground ("select and
+    // copy" in a browser/PDF). Note: focusWindow() alone is not enough — during
+    // our own paste flows Qt may report no focused window while this app is
+    // still the active one, which used to pop a scan window over the app and
+    // steal the keyboard from the search field.
+    if (QGuiApplication::applicationState() != Qt::ApplicationInactive)
         return;
 
     const QString text = QGuiApplication::clipboard()->text().trimmed();

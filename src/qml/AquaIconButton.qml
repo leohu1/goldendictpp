@@ -7,6 +7,8 @@ Item {
 
     property string icon: ""
     property string tooltip: ""
+    Accessible.name: tooltip.length > 0 ? tooltip : icon
+    Accessible.role: Accessible.Button
     property bool accent: false
     property real iconSize: 17
 

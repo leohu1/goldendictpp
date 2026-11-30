@@ -257,6 +257,21 @@ ApplicationWindow {
                         }
 
                         SettingsRow {
+                            label: qsTr("语言")
+                            hint: qsTr("中文 / English；切换后重启生效")
+
+                            AquaSegmented {
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                items: [qsTr("跟随系统"), qsTr("中文"), qsTr("English")]
+                                currentIndex: aqua.language === "zh_CN" ? 1
+                                            : (aqua.language === "en_US" ? 2 : 0)
+                                onActivated: function (i) {
+                                    aqua.language = ["system", "zh_CN", "en_US"][i];
+                                }
+                            }
+                        }
+                        SettingsRow {
                             label: qsTr("强调色")
                             hint: Theme.dark ? qsTr("读取自 Windows 系统强调色（深色变体）")
                                              : qsTr("读取自 Windows 系统强调色（浅色变体）")
@@ -706,6 +721,7 @@ ApplicationWindow {
                         }
 
                         SettingsRow { label: qsTr("版本");          hint: aqua.version }
+                        SettingsRow { label: qsTr("构建");          hint: aqua.buildDate }
                         SettingsRow { label: qsTr("Qt");            hint: aqua.qtVersion }
                         SettingsRow {
                             label: qsTr("词典")
@@ -715,7 +731,7 @@ ApplicationWindow {
                         }
                         SettingsRow {
                             label: qsTr("引擎")
-                            hint: qsTr("StarDict（.ifo/.idx/.dict[.dz]）· QtWebEngine 文章渲染")
+                            hint: qsTr("goldendict-ng 引擎（MDX/MDD/StarDict/DSL/XDXF/Dictd）· QtWebEngine 文章渲染")
                         }
                         SettingsRow {
                             label: qsTr("数据目录")

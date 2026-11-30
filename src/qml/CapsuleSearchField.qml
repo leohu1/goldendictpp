@@ -7,6 +7,8 @@ Item {
     id: root
 
     property alias text: input.text
+    Accessible.name: qsTr("查词")
+    Accessible.role: Accessible.EditableText
     property alias inputItem: input
     property var suggestions: []
     property int modeIndex: 0

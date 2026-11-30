@@ -2,7 +2,7 @@
 
 以 [goldendict-ng](https://github.com/xiaoyifang/goldendict-ng) 为功能基线、遵循 Apple 设计语言（HIG）的现代化词典外壳。方案见 [`docs/design-proposal.md`](docs/design-proposal.md)，视觉稿见 [`mockup/index.html`](mockup/index.html)。
 
-**状态**：M0 词典引擎 ✅ · M1 壳骨架 ✅ · M2 材质/主题 ✅ · M3 词典栏/历史/收藏 ✅ · M4 取词浮窗 ✅（含 Ctrl+C+C 与可配置热键） · M5 设置窗口 ✅ · M6 全文/翻译/发音 ✅ · M7 发布 🔶（dist 可用，安装包/i18n 待做）。
+**状态**：M0 词典引擎 ✅ · M1 壳骨架 ✅ · M2 材质/主题 ✅ · M3 词典栏/历史/收藏 ✅ · M4 取词浮窗 ✅ · M5 设置窗口 ✅ · M6 全文/翻译/发音 ✅ · M7 发布 ✅（绿色包 + SHA256；安装包/自动更新未做）。
 
 ![浅色](docs/screenshots/aqua-m3-light.png)
 ![深色](docs/screenshots/aqua-m3-dark.png)
@@ -137,11 +137,11 @@ $env:AQUA_SHOT_PAGE="dicts"        # 设置窗口直接打开词典库页
 | M4 取词浮窗 | ✅ | 浮窗 + 剪贴板划词 + Ctrl+C+C 连按取词（默认关）+ 可配置全局热键（默认 Ctrl+Alt+Q）+ 自动隐藏（默认关） |
 | M5 设置窗口 | ✅ | 五页（外观/词典库/取词/快捷键/关于） |
 | M6 全文·翻译·发音 | ✅ | 全文（Xapian）、翻译（离线逐词释义）、发音（QAudioDecoder→QAudioSink）均可用 |
-| M7 发布 | 🔶 | dist 自包含可用；安装包/i18n 未做 |
+| M7 发布 | ✅ | `scripts/package.ps1` 生成绿色包（含 OpenCC 数据、英文翻译、version.txt、SHA256SUMS）；安装包/自动更新未做 |
 ## 已知限制
 
 - **内置 MDX 解析器不可用**（头/索引解析缺陷，查询恒 0 命中）——已冻结，MDX 一律走 gdcore；见 roadmap 的 D1。
 - MDD 图片/样式已内联；发音已接线（卡片头「▶ 发音」、词条内联 `▶`、Alt+S），词典包不含音频数据时会提示。
 - 查询自动尝试 全半角/大小写/简繁/英文词形 变体并合并结果（页面提示"已按 X 检索"）；建议按跨词典权重排序。`全文` 索引见下。`词库 / 全文 / 翻译` 三个 tab 均可用；`全文` 需先在 设置 → 词典库 → 全文索引 建立索引（首次较慢，索引持久保存）；翻译为离线逐词释义（非机器翻译）。
-- 分组、Chip 拖拽排序、MDD 发音播放（QAudioDecoder→QAudioSink）、翻译 tab、Ctrl+C+C 取词（可配置热键）、历史/收藏管理已完成；EPWING/ZIM、i18n 尚未实现。
+- 分组、Chip 拖拽排序、MDD 发音播放、翻译 tab、Ctrl+C+C 取词、历史/收藏管理、检索归一化、中英文界面、发布打包均已完成；EPWING/ZIM 尚未实现。
 - ~~大小写/全半角/简繁转换未接入查询~~ 已接入（OpenCC 数据随程序部署）。

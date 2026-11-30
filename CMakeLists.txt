@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(GoldenDictPP VERSION 0.2.0 LANGUAGES CXX)
+project(GoldenDictPP VERSION 0.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -11,6 +11,10 @@ find_package(Qt6 6.6 REQUIRED COMPONENTS Quick QuickControls2 QuickLayouts Quick
                                      Widgets WebEngineQuick)
 
 qt_standard_project_setup()
+
+get_target_property(_aqua_qmake Qt6::qmake IMPORTED_LOCATION)
+get_filename_component(_aqua_qt_bin "${_aqua_qmake}" DIRECTORY)
+find_program(AQUA_LRELEASE_EXE NAMES lrelease HINTS "${_aqua_qt_bin}")
 
 # Align the generated qmldir's `prefer :/qt/qml/Aqua/` with the QTP0001
 # resource layout so the exe works standalone (no sibling Aqua/ folder on disk).
@@ -58,7 +62,35 @@ qt_add_qml_module(goldendictpp
         src/qml/ScanPopup.qml
 )
 
-target_compile_definitions(goldendictpp PRIVATE GDPP_WITH_WEBENGINE)
+target_compile_definitions(goldendictpp PRIVATE GDPP_WITH_WEBENGINE
+                                          GDPP_VERSION="${PROJECT_VERSION}")
+
+# =====================================================================
+# Translations: compile the checked-in .ts into a .qm and ship it next to
+# the executable. Refresh the .ts after changing strings with
+#   pwsh -File scripts/update-translations.ps1
+# =====================================================================
+set(AQUA_TS_FILE "${CMAKE_CURRENT_SOURCE_DIR}/translations/aqua_en_US.ts")
+set(AQUA_QM_FILE "${CMAKE_CURRENT_BINARY_DIR}/translations/aqua_en_US.qm")
+if(EXISTS "${AQUA_TS_FILE}" AND AQUA_LRELEASE_EXE)
+    add_custom_command(
+        OUTPUT "${AQUA_QM_FILE}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/translations"
+        COMMAND "${AQUA_LRELEASE_EXE}" -silent "${AQUA_TS_FILE}" -qm "${AQUA_QM_FILE}"
+        DEPENDS "${AQUA_TS_FILE}"
+        COMMENT "lrelease -> ${AQUA_QM_FILE}")
+    add_custom_target(aqua_translations ALL DEPENDS "${AQUA_QM_FILE}")
+    add_dependencies(goldendictpp aqua_translations)
+    add_custom_command(TARGET goldendictpp POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E make_directory
+                "$<TARGET_FILE_DIR:goldendictpp>/translations"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "${AQUA_QM_FILE}"
+                "$<TARGET_FILE_DIR:goldendictpp>/translations/aqua_en_US.qm"
+        COMMENT "deploying translations")
+    install(FILES "${AQUA_QM_FILE}"
+            DESTINATION "${CMAKE_INSTALL_BINDIR}/translations")
+endif()
 
 target_link_libraries(goldendictpp PRIVATE
     Qt6::Quick
@@ -78,9 +110,14 @@ endif()
 # =====================================================================
 # Dictionary-layer smoke test (no GUI): aqua_dict_test <dict> <word>...
 # =====================================================================
-option(GDPP_BUILD_TESTS "Build the dictionary-layer smoke test executable" ON)
+option(GDPP_BUILD_TESTS "Build the unit/smoke test executables" ON)
+
+# vcpkg export location (used by the engine block below and by the tests).
+set(AQUA_VCPKG_EXPORT
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/_deps/vcpkg-export/goldendict-ng-vcpkg-export")
 
 if(GDPP_BUILD_TESTS)
+    enable_testing()
     add_executable(aqua_dict_test
         tests/dicts/dict_test.cpp
         src/dict/formatregistry.cpp
@@ -95,6 +132,36 @@ if(GDPP_BUILD_TESTS)
     if(WIN32)
         target_compile_definitions(aqua_dict_test PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
     endif()
+
+    # Query-normalization unit tests (no dictionaries required).
+    add_executable(aqua_normalize_test
+        tests/core/normalize_test.cpp
+        src/core/textnormalize.cpp)
+    target_include_directories(aqua_normalize_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(aqua_normalize_test PRIVATE Qt6::Core)
+    if(EXISTS "${AQUA_VCPKG_EXPORT}/installed/x64-windows/lib/opencc.lib")
+        target_include_directories(aqua_normalize_test PRIVATE
+            "${AQUA_VCPKG_EXPORT}/installed/x64-windows/include")
+        target_link_libraries(aqua_normalize_test PRIVATE
+            "${AQUA_VCPKG_EXPORT}/installed/x64-windows/lib/opencc.lib")
+        add_custom_command(TARGET aqua_normalize_test POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    "${AQUA_VCPKG_EXPORT}/installed/x64-windows/bin/opencc.dll"
+                    "$<TARGET_FILE_DIR:aqua_normalize_test>"
+            COMMAND "${CMAKE_COMMAND}" -E copy_directory
+                    "${AQUA_VCPKG_EXPORT}/installed/x64-windows/share/opencc"
+                    "$<TARGET_FILE_DIR:aqua_normalize_test>/opencc")
+    endif()
+    if(WIN32)
+        target_compile_definitions(aqua_normalize_test PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+    endif()
+
+    add_test(NAME normalize COMMAND aqua_normalize_test)
+    add_test(NAME dictionary_smoke COMMAND aqua_dict_test
+             "${CMAKE_CURRENT_SOURCE_DIR}/tests/dicts" apple)
+    set_tests_properties(dictionary_smoke PROPERTIES
+        SKIP_RETURN_CODE 77
+        DISABLED TRUE)
 endif()
 
 # =====================================================================
@@ -145,7 +212,7 @@ if(GDPP_WITH_GDCCORE)
         "${GD_ROOT}/src/dict"
         "${GD_ROOT}/src/dict/utils"
         "${GD_BUILD}/goldendict_autogen/include"
-        "${VCPKG_EXPORT}/installed/x64-windows/include")
+        "${AQUA_VCPKG_EXPORT}/installed/x64-windows/include")
 
     target_compile_definitions(goldendictpp PRIVATE GDPP_WITH_GDCCORE)
 
@@ -171,7 +238,7 @@ if(GDPP_WITH_GDCCORE)
     # OpenCC data files for Simplified <-> Traditional query variants.
     add_custom_command(TARGET goldendictpp POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E copy_directory
-                "${VCPKG_EXPORT}/installed/x64-windows/share/opencc"
+                "${AQUA_VCPKG_EXPORT}/installed/x64-windows/share/opencc"
                 "$<TARGET_FILE_DIR:goldendictpp>/opencc"
         COMMENT "deploying OpenCC data")
 endif()

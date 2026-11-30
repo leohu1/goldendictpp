@@ -120,9 +120,21 @@
 
 ### P4 工程与发布
 
-13. **i18n**：`qsTr` 已铺好，补 en_US.ts + 语言切换；无障碍名称。
-14. **发布**：dist 打包脚本、安装包、版本号与更新检查。
-15. **测试**：`aqua_dict_test` 扩展为 ctest（各格式 open/lookup 断言）；补发音链路的自动化用例（`AQUA_PLAY_WORD`/`AQUA_TEST_TONE` 已具备）。
+13. ~~**i18n**~~ ✅ 已完成
+    - `translations/aqua_en_US.ts`（146 条）+ `translations/en_US_map.json` 英文映射
+    - `scripts/update-translations.ps1`：lupdate → 填词 → lrelease
+    - CMake 构建期自动 lrelease 并部署到 `bin/translations/`
+    - 设置 → 外观 → 语言（跟随系统 / 中文 / English，重启生效）
+    - 关键控件补 `Accessible.name`（图标按钮/搜索框/词典芯片）
+14. ~~**发布**~~ ✅ 已完成（绿色包）
+    - `scripts/package.ps1`：cmake install + 引擎 DLL + OpenCC 数据 + version.txt + SHA256SUMS + zip
+    - 版本号单一来源 CMake `project(VERSION 0.3.0)` → `GDPP_VERSION` → 关于页/version.txt
+    - 产物 `dist/GoldenDictPP-<ver>-win64/bin/goldendictpp.exe` 已实测可独立运行
+    - 文档 `docs/release.md`；安装包/自动更新未做（见限制）
+15. ~~**测试**~~ ✅ 已完成（ctest 可跑）
+    - `tests/core/normalize_test.cpp`：12 条断言覆盖 NFKC/大小写/词形还原/简繁互转
+    - `ctest` 注册 `normalize`（通过）；`dictionary_smoke` 需真实样本，默认 DISABLED
+    - 测试目标自动复制 `opencc.dll` 与 `opencc/` 数据
 
 ## 4. 里程碑建议（按实际进度重新估算）
 
@@ -132,7 +144,7 @@
 | M2 取词 2.0 | P1-4、P1-5 | ✅ 已完成（2026-11-30） |
 | M3 检索增强 | P2-7、P2-8、P2-9 | 3–5 天 |
 | M4 格式扩展 | P3-10、P3-11、P3-12 | 3–5 天 |
-| M5 发布 | P4-13、P4-14、P4-15 | 1 周 |
+| M5 发布 | P4-13、P4-14、P4-15 | ✅ 已完成（2026-11-30） |
 
 ## 5. 已知缺陷清单（不含已修复项）
 

@@ -1,0 +1,94 @@
+# Builds a self-contained Windows release folder (and optionally a zip).
+#
+#   pwsh -File scripts/package.ps1                 # install to dist/ and zip it
+#   pwsh -File scripts/package.ps1 -SkipZip        # folder only
+#   pwsh -File scripts/package.ps1 -SkipInstall    # only re-copy runtime files
+#
+# The install step uses the CMake install rules (qt_generate_deploy_qml_app_script
+# deploys the Qt runtime). The extra engine DLLs (xapian/opencc/eb/…) are copied
+# from the build directory because they come from the vcpkg export.
+param(
+    [string]$BuildDir = "build\msvc",
+    [string]$DistRoot = "dist",
+    [switch]$SkipZip,
+    [switch]$SkipInstall
+)
+
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location $root
+
+# Version from CMakeLists.txt (project(... VERSION x.y.z ...)).
+$cmakeText = Get-Content (Join-Path $root "CMakeLists.txt") -Raw
+if ($cmakeText -notmatch 'project\([^)]*VERSION\s+([0-9]+\.[0-9]+\.[0-9]+)') {
+    throw "cannot read project version from CMakeLists.txt"
+}
+$version = $Matches[1]
+$target = Join-Path $root (Join-Path $DistRoot "GoldenDictPP-$version-win64")
+$exe = Join-Path $root (Join-Path $BuildDir "goldendictpp.exe")
+
+if (-not (Test-Path $exe)) { throw "executable not found: $exe (build first)" }
+if (-not (Test-Path (Join-Path $root $BuildDir))) { throw "build dir not found: $BuildDir" }
+
+if (-not $SkipInstall) {
+    if (Test-Path $target) { Remove-Item $target -Recurse -Force }
+    New-Item -ItemType Directory -Path $target -Force | Out-Null
+    Write-Host "installing to $target"
+    & cmake --install (Join-Path $root $BuildDir) --prefix $target
+    if ($LASTEXITCODE -ne 0) { throw "cmake --install failed" }
+}
+
+# Extra runtime payload that the install rules do not cover. The executable lives
+# in <target>/bin (CMake install BINDIR), so engine DLLs and OpenCC data must be
+# copied next to it.
+$buildPath = Join-Path $root $BuildDir
+$binDir = Join-Path $target "bin"
+if (-not (Test-Path $binDir)) { $binDir = $target }
+$runtimeDlls = Get-ChildItem $buildPath -Filter "*.dll" -File -ErrorAction SilentlyContinue
+foreach ($dll in $runtimeDlls) {
+    Copy-Item $dll.FullName $binDir -Force
+}
+if (Test-Path (Join-Path $buildPath "opencc")) {
+    Copy-Item (Join-Path $buildPath "opencc") (Join-Path $binDir "opencc") -Recurse -Force
+}
+foreach ($doc in @("README.md", "LICENSE")) {
+    $src = Join-Path $root $doc
+    if (Test-Path $src) { Copy-Item $src $target -Force }
+}
+if (Test-Path (Join-Path $root "docs")) {
+    New-Item -ItemType Directory -Path (Join-Path $target "docs") -Force | Out-Null
+    Copy-Item (Join-Path $root "docs\roadmap.md") (Join-Path $target "docs") -Force -ErrorAction SilentlyContinue
+}
+
+# Version manifest.
+$buildDate = (Get-Item $exe).LastWriteTime.ToString("yyyy-MM-dd HH:mm:ss")
+@"
+GoldenDictPP / Aqua
+version=$version
+built=$buildDate
+target=windows-x64
+"@ | Set-Content (Join-Path $target "version.txt") -Encoding UTF8
+
+# SHA256SUMS over the top-level payload (exe, DLLs, version.txt).
+$hashLines = Get-ChildItem $binDir -File |
+    Where-Object { $_.Extension -in @(".exe", ".dll") } |
+    Sort-Object Name |
+    ForEach-Object {
+        "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
+    }
+$hashLines | Set-Content (Join-Path $target "SHA256SUMS.txt") -Encoding ASCII
+
+$fileCount = (Get-ChildItem $target -Recurse -File | Measure-Object).Count
+$size = (Get-ChildItem $target -Recurse -File | Measure-Object Length -Sum).Sum
+Write-Host ("payload: {0} files, {1:N1} MB" -f $fileCount, ($size / 1MB))
+
+if (-not $SkipZip) {
+    $zip = Join-Path $root (Join-Path $DistRoot "GoldenDictPP-$version-win64.zip")
+    if (Test-Path $zip) { Remove-Item $zip -Force }
+    Write-Host "compressing to $zip"
+    Compress-Archive -Path (Join-Path $target "*") -DestinationPath $zip -CompressionLevel Optimal
+    $zipSize = (Get-Item $zip).Length
+    Write-Host ("zip: {0:N1} MB" -f ($zipSize / 1MB))
+}
+
+Write-Host "done: $target"

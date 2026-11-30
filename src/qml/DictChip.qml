@@ -5,6 +5,8 @@ Rectangle {
     id: chip
 
     property string chipName: ""
+    Accessible.name: chipName + (chipOn ? "" : qsTr("（已停用）"))
+    Accessible.role: Accessible.Button
     property string chipColorKey: "accent"
     property bool chipOn: true
     // When false the chip is a passive visual (the bar handles clicks/drags).

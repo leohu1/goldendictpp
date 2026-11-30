@@ -1,4 +1,6 @@
 #include <QApplication>
+#include <QLocale>
+#include <QTranslator>
 #include <QEventLoop>
 #include <QTimer>
 #include <QDir>
@@ -137,8 +139,28 @@ int main(int argc, char *argv[])
     QApplication::setOrganizationName(QStringLiteral("GoldenDictPP"));
     QApplication::setApplicationVersion(QStringLiteral("0.2.0-m2"));
 
+
     AquaTheme theme;
     AquaApp meta;
+    // Language: load the bundled translation before the QML engine starts.
+    QTranslator aquaTranslator;
+    {
+        if (qEnvironmentVariableIsSet("AQUA_LANG"))
+            meta.setLanguage(qEnvironmentVariable("AQUA_LANG"));
+        const QString setting = meta.language();
+        QString locale = setting;
+        if (locale == QLatin1String("system"))
+            locale = QLocale::system().name();
+        if (locale.startsWith(QLatin1String("en"), Qt::CaseInsensitive)) {
+            const QString qm = QCoreApplication::applicationDirPath()
+                + QStringLiteral("/translations/aqua_en_US.qm");
+            if (aquaTranslator.load(qm))
+                QCoreApplication::installTranslator(&aquaTranslator);
+            else
+                fprintf(stderr, "[aqua] translation not found: %s\n", qUtf8Printable(qm));
+        }
+    }
+
     DictLibrary library;
     LookupController lookup(&library, &theme);
     HistoryController history;

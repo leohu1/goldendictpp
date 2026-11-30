@@ -13,6 +13,7 @@ class AquaApp : public QObject
 
     Q_PROPERTY(QString version READ version CONSTANT)
     Q_PROPERTY(QString qtVersion READ qtVersion CONSTANT)
+    Q_PROPERTY(QString buildDate READ buildDate CONSTANT)
     Q_PROPERTY(QStringList groupNames READ groupNames CONSTANT)
     Q_PROPERTY(QString groupName READ groupName WRITE setGroupName NOTIFY groupNameChanged)
     Q_PROPERTY(bool scanPopupEnabled READ scanPopupEnabled WRITE setScanPopupEnabled NOTIFY
@@ -27,12 +28,21 @@ class AquaApp : public QObject
     Q_PROPERTY(bool doubleCopyEnabled READ doubleCopyEnabled WRITE setDoubleCopyEnabled NOTIFY
                    doubleCopyEnabledChanged)
     Q_PROPERTY(QString scanHotkey READ scanHotkey NOTIFY scanHotkeyChanged)
+    Q_PROPERTY(QString language READ language WRITE setLanguage NOTIFY languageChanged)
 
 public:
     explicit AquaApp(QObject *parent = nullptr);
 
-    QString version() const { return QStringLiteral("0.3.0-m2"); }
+    QString version() const
+    {
+#ifdef GDPP_VERSION
+        return QStringLiteral(GDPP_VERSION);
+#else
+        return QStringLiteral("0.3.0");
+#endif
+    }
     QString qtVersion() const { return QString::fromLatin1(qVersion()); }
+    QString buildDate() const { return QStringLiteral(__DATE__ " " __TIME__); }
     QStringList groupNames() const;
     QString groupName() const { return m_groupName; }
     void setGroupName(const QString &name);
@@ -52,6 +62,9 @@ public:
     // Re-registers the system-wide hotkey; returns false when the sequence is
     // invalid or already owned by another application (the old one is restored).
     Q_INVOKABLE bool setScanHotkey(const QString &sequence);
+    // "system" | "zh_CN" | "en_US". Applied at startup (restart required).
+    QString language() const { return m_language; }
+    void setLanguage(const QString &language);
 
     Q_INVOKABLE void showSettings();
     Q_INVOKABLE void showScanPopup(const QString &word = QString());
@@ -79,6 +92,7 @@ signals:
     void scanPopupAutoHideChanged();
     void doubleCopyEnabledChanged();
     void scanHotkeyChanged();
+    void languageChanged();
     void settingsRequested();
     void scanPopupRequested(const QString &word);
 
@@ -97,4 +111,5 @@ private:
     QString m_lastClipboardWord;
     bool m_doubleCopyEnabled = false;
     QString m_scanHotkey = QStringLiteral("Ctrl+Alt+Q");
+    QString m_language = QStringLiteral("system");
 };

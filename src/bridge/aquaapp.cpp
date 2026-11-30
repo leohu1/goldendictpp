@@ -367,3 +367,15 @@ void AquaApp::setDictBarExpandedHeight(int value)
     m_settings.sync();
     emit dictBarHeightChanged();
 }
+void AquaApp::setLanguage(const QString &language)
+{
+    if (m_language == language)
+        return;
+    m_language = language;
+    m_settings.setValue(QStringLiteral("ui/language"), language);
+    m_settings.sync();
+    emit languageChanged();
+    // QML strings are cached; a restart is the reliable way to retranslate.
+    fprintf(stderr, "[aqua] language set to <%s> (restart to apply)\n",
+            qUtf8Printable(language));
+}

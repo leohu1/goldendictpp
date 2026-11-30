@@ -73,6 +73,10 @@ signals:
 private:
     void navigateTo(const QString &word);
     void buildFullTextPage();
+    // Full-text scan is blocking inside the engine; paint a placeholder
+    // first and run it from a 0-delay timer so the window stays informed.
+    void runFullTextSearch(const QString &word);
+    void renderFullTextResults(const QString &word);
     void buildTranslationPage();
     void rebuildSuggestions();
     void buildPage();
@@ -90,4 +94,6 @@ private:
     QVariantList m_sectionNames;
     int m_topInset = 110;
     int m_bottomInset = 60;
+    QString m_ftsQuery;
+    QVariantList m_ftsResults;
 };

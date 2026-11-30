@@ -224,11 +224,52 @@ void LookupController::submitWord(const QString &word)
 
 void LookupController::buildFullTextPage()
 {
+    if (m_currentWord.isEmpty() || !m_library) {
+        m_ftsQuery.clear();
+        m_ftsResults.clear();
+        renderFullTextResults(QString());
+        return;
+    }
+    if (m_ftsQuery != m_currentWord) {
+        // New query: show the placeholder synchronously, then scan.
+        m_ftsQuery = m_currentWord;
+        m_ftsResults.clear();
+        m_sectionNames.clear();
+        const bool dark = m_theme ? m_theme->dark() : false;
+        const QString hint = m_library->ftsReadyCount() == 0
+            ? QStringLiteral("尚未建立全文索引。打开 设置 → 词典库 → 全文索引，"
+                             "点「建立全文索引」后即可跨词典全文检索。")
+            : QStringLiteral("正在检索已建立索引的词典…");
+        m_html = ArticleHtml::buildPage(m_currentWord, {}, dark, hint, m_topInset,
+                                        m_bottomInset);
+        emit pageHtmlChanged();
+        const QString word = m_currentWord;
+        QTimer::singleShot(20, this, [this, word] {
+            if (word == m_currentWord)
+                runFullTextSearch(word);
+        });
+        return;
+    }
+    renderFullTextResults(m_currentWord);
+}
+
+void LookupController::runFullTextSearch(const QString &word)
+{
+    if (!m_library) {
+        m_ftsResults.clear();
+        renderFullTextResults(word);
+        return;
+    }
+    m_ftsResults = m_library->fullTextSearch(word, 100);
+    if (word == m_currentWord)
+        renderFullTextResults(word);
+}
+
+void LookupController::renderFullTextResults(const QString &word)
+{
     m_sectionNames.clear();
     QVector<ArticleSection> sections;
-    QVariantList groups;
-    if (!m_currentWord.isEmpty() && m_library)
-        groups = m_library->fullTextSearch(m_currentWord, 100);
+    const QVariantList &groups = m_ftsResults;
 
     for (const QVariant &item : groups) {
         const QVariantMap group = item.toMap();
@@ -252,16 +293,16 @@ void LookupController::buildFullTextPage()
 
     const bool dark = m_theme ? m_theme->dark() : false;
     QString hint;
-    if (m_currentWord.isEmpty()) {
+    if (word.isEmpty()) {
         hint = QStringLiteral("输入要全文检索的词，按 Enter 搜索。");
     } else if (m_library && m_library->ftsReadyCount() == 0) {
         hint = QStringLiteral("尚未建立全文索引。打开 设置 → 词典库 → 全文索引，"
                               "点「建立全文索引」后即可跨词典全文检索。");
-    } else {
+    } else if (sections.isEmpty()) {
         hint = QStringLiteral("已建立索引的词典中没有命中；试试其他关键词，"
                               "或为更多词典建立全文索引。");
     }
-    m_html = ArticleHtml::buildPage(m_currentWord, sections, dark, hint, m_topInset, m_bottomInset);
+    m_html = ArticleHtml::buildPage(word, sections, dark, hint, m_topInset, m_bottomInset);
     emit pageHtmlChanged();
 }
 

@@ -198,3 +198,39 @@
 
 已验证：收藏增删、持久化、导出（Markdown 路径返回）、生词本行点击、
 侧栏页签切换、分组计数与过滤、`全部词典`/分组来回切换。
+
+## 第十次复核（索引系统）
+
+索引实现（沿用 goldendict-ng / Xapian）：
+
+| 项 | 结论 |
+|---|---|
+| 谁支持全文 | `dynamic_cast<BtreeDictionary*>` 的格式（MDX/StarDict/DSL/XDXF/Dictd 等） |
+| 索引位置 | `%LOCALAPPDATA%Low/GoldenDictPP/Aqua/gdcore-index<md5>_FTS_x`（Xapian DB）+ 词典旁 `<dict>.toml` 写 `fts = true` 作为启用标记 |
+| 建立方式 | 设置 → 词典库 →「建立全文索引」；后台 `QtConcurrent`，逐词典 `makeFTSIndex`，状态通过 `ftsStatusChanged` 回传进度 |
+| 增量 | 已完成的词典跳过；仅未建索引的词典参与 |
+| 持久化 | 重启后 `ftsReadyCount()` 由 `haveFTSIndex()`（toml 标记 + DB 完整性）恢复，实测 3/3 保持 |
+| 查询 | `Dictionary::getSearchResults` → 取 `FtsHeadword` 列表；结果按词典分组渲染为 chip → `entry://` 链接 |
+| 相关性 | 由 Xapian 排序，UI 仅按词典分组展示 headword |
+
+实测（隔离配置，3 本小词典共 13,362 词条）：
+- 建索引：`FTS ready=3 total=3`，耗时数秒
+- 查询「高兴」：1 本命中、13 条，约 **104 ms**；「副词」：20 条（每词典上限），约 100 ms
+- 索引期间/之后 UI 无崩溃；重启后索引仍在
+- 每 ~30 ms 打开一个 Xapian DB，36 本全部建索引时单次搜索约 1 s：原先在 UI 线程直接跑会卡顿，
+  已改为**先渲染「正在检索…」占位页，再延迟 20 ms 执行同步扫描并替换结果**，并有同词缓存
+- 无索引时页面提示已改为「尚未建立全文索引…」（此前误显示"没有命中"）
+
+已知问题（待后续处理）：
+1. **全文结果 chip / 文章内 `entry://` 链接点击未跳转**：`resolveArticleLink` 对
+   `entry://高兴`、`entry://%E9%AB%98%E5%85%B4` 均正确返回 word，但 Chromium 对
+   `file://` 文档中未注册的自定义 scheme 可能在 `navigationRequested` 之前就拦截；
+   建议在 `QtWebEngineQuick::initialize()` 前用 `QWebEngineUrlScheme::registerScheme`
+   注册 entry/gdlookup（需确认 Host/Path 语法与 percent-encoding）。
+2. 全文索引无取消/暂停；关闭程序时可能残留 `*_FTS_x_temp` 目录（上游行为，重建时自清理）。
+3. 索引实际目录不受 `AQUA_SETTINGS` 隔离（由 gdcore 配置路径决定），测试会写入真实索引目录。
+4. 全文索引陈旧检测仅校验"索引完整性"（finish mark），词典文件更新后需手动删除索引目录才会重建。
+
+新钩子：`AQUA_FTS_BUILD`+`AQUA_FTS_WAIT`（建完即打印状态退出）、`AQUA_FTS_SEARCH=<q>`
+（打印分组结果与耗时）、`AQUA_DIAG` 输出增加 `FTS ready/total/indexing`、`AQUA_RESOLVE=<url>`
+（打印链接解析结果）。

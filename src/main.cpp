@@ -2,6 +2,7 @@
 #include <QLocale>
 #include <QTranslator>
 #include <QEventLoop>
+#include <QThread>
 #include <QTimer>
 #include <QDir>
 #include <QFile>
@@ -233,6 +234,18 @@ int main(int argc, char *argv[])
         _exit(0);
     }
 
+    // AQUA_RESOLVE=<url> : print how an article link would be resolved.
+    if (qEnvironmentVariableIsSet("AQUA_RESOLVE")) {
+        const QString url = qEnvironmentVariable("AQUA_RESOLVE");
+        const QVariantMap r = meta.resolveArticleLink(url);
+        fprintf(stdout, "RESOLVE <%s> action=<%s> word=<%s> anchor=<%s>\n",
+                qUtf8Printable(url), qUtf8Printable(r.value(QStringLiteral("action")).toString()),
+                qUtf8Printable(r.value(QStringLiteral("word")).toString()),
+                qUtf8Printable(r.value(QStringLiteral("anchor")).toString()));
+        fflush(stdout);
+        _exit(0);
+    }
+
     // AQUA_HOTKEY="Ctrl+Alt+J" : set the global scan hotkey (test hook).
     if (qEnvironmentVariableIsSet("AQUA_HOTKEY")) {
         const QString seq = qEnvironmentVariable("AQUA_HOTKEY");
@@ -305,6 +318,9 @@ int main(int argc, char *argv[])
         fprintf(stdout, "DIAG dicts=%d enabled=%d words=%d folders=%d\n",
                 library.rowCount(), library.enabledCount(), library.totalWords(),
                 int(library.folders().size()));
+        fprintf(stdout, "FTS ready=%d total=%d indexing=%d progress=<%s>\n",
+                library.ftsReadyCount(), library.ftsTotalCount(),
+                library.ftsIndexing() ? 1 : 0, qUtf8Printable(library.ftsProgressText()));
         for (int i = 0; i < library.rowCount(); ++i) {
             const QModelIndex idx = library.index(i);
             fprintf(stdout, "  [%d] %s | %d words | %s\n", i + 1,
@@ -473,8 +489,42 @@ int main(int argc, char *argv[])
     });
 
     // AQUA_FTS_BUILD=1 : kick off full-text index building at startup.
-    if (qEnvironmentVariableIsSet("AQUA_FTS_BUILD"))
+    if (qEnvironmentVariableIsSet("AQUA_FTS_BUILD")) {
         library.buildFullTextIndexes();
+        // AQUA_FTS_WAIT=1 : block until the background indexing job finishes,
+        // print the resulting status and exit (deterministic FTS tests).
+        if (qEnvironmentVariableIsSet("AQUA_FTS_WAIT")) {
+            while (library.ftsIndexing()) {
+                QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
+                QThread::msleep(100);
+            }
+            fprintf(stdout, "FTS ready=%d total=%d\n", library.ftsReadyCount(),
+                    library.ftsTotalCount());
+            fflush(stdout);
+            _exit(0);
+        }
+    }
+    // AQUA_FTS_SEARCH=<query> : query every built index and print the grouped
+    // results with the elapsed time (headless FTS verification).
+    if (qEnvironmentVariableIsSet("AQUA_FTS_SEARCH")) {
+        const QString query = qEnvironmentVariable("AQUA_FTS_SEARCH");
+        QElapsedTimer timer;
+        timer.start();
+        const QVariantList grouped = library.fullTextSearch(query, 20);
+        const double elapsedMs = double(timer.nsecsElapsed()) / 1e6;
+        fprintf(stdout, "FTS_SEARCH <%s> dicts=%lld %.1f ms\n", qUtf8Printable(query),
+                (long long)grouped.size(), elapsedMs);
+        for (const QVariant &item : grouped) {
+            const QVariantMap group = item.toMap();
+            const QStringList words = group.value(QStringLiteral("words")).toStringList();
+            fprintf(stdout, "  dict=<%s> hits=%lld first=<%s>\n",
+                    qUtf8Printable(group.value(QStringLiteral("dict")).toString()),
+                    (long long)words.size(),
+                    qUtf8Printable(words.mid(0, 5).join(QLatin1String(" | "))));
+        }
+        fflush(stdout);
+        _exit(0);
+    }
 
     // AQUA_WORDS="a,b" + AQUA_NAV=back|forward : exercise the history stack in
     // headless runs (submit both words, then navigate).

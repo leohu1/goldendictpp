@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Effects
 
 // Bottom dictionary bar as a glass surface: chips in a clipped Flow,
@@ -142,97 +143,44 @@ GlassBar {
                 MouseArea {
                     id: chipMouse
                     anchors.fill: parent
-                    preventStealing: true
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    acceptedButtons: Qt.LeftButton
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
 
-                    property bool dragging: false
-                    property point pressScene
-
-                    // mapFromItem(item, …) produced a doubled x for this layout, so
-                    // convert manually: scene point minus the Flow's scene origin.
-                    function flowPoint(mx, my) {
-                        const ps = chipMouse.mapToItem(null, mx, my);
-                        const fs = chipsFlow.mapToItem(null, 0, 0);
-                        return Qt.point(ps.x - fs.x, ps.y - fs.y);
-                    }
-                    // Nearest chip plus whether the pointer is past its centre: that
-                    // gives "insert before / insert after" semantics instead of
-                    // always landing on the target's slot (which felt off by one).
-                    function targetInfo(mx, my) {
-                        const p = flowPoint(mx, my);
-                        let best = null;
-                        let bestD = Number.MAX_VALUE;
-                        let pos = 0;
-                        for (let i = 0; i < chipsFlow.children.length; ++i) {
-                            const c = chipsFlow.children[i];
-                            if (!c.visible)
-                                continue;
-                            const dx = p.x - (c.x + c.width / 2);
-                            const dy = p.y - (c.y + c.height / 2);
-                            const d = dx * dx + dy * dy;
-                            if (d < bestD) {
-                                bestD = d;
-                                best = { index: pos, after: p.x > c.x + c.width / 2 };
-                            }
-                            ++pos;
-                        }
-                        return best;
-                    }
-
-                    function moveToTarget(info) {
-                        if (!info)
-                            return;
-                        const from = chipHost.index;
-                        let to = info.index + (info.after ? 1 : 0);
-                        if (to > from)
-                            to -= 1;
-                        to = Math.max(0, Math.min(dictList.totalCount - 1, to));
-                        if (to !== from)
-                            dictList.moveDictionary(from, to);
-                    }
-
-
-                    onPressed: function (mouse) {
-                        pressScene = chipMouse.mapToItem(null, mouse.x, mouse.y);
-                        dragging = false;
-                    }
-                    onPositionChanged: function (mouse) {
-                        if (!pressed)
-                            return;
-                        const p = chipMouse.mapToItem(null, mouse.x, mouse.y);
-                        if (!dragging && (Math.abs(p.x - pressScene.x) > 8
-                                          || Math.abs(p.y - pressScene.y) > 8)) {
-                            dragging = true;
-                            bar.dragIndex = chipHost.index;
-                            bar.dropIndex = -1;
-                            bar.chipDragging = true;
-                        }
-                        if (dragging) {
-                            const info = targetInfo(mouse.x, mouse.y);
-                            bar.dropIndex = info ? info.index : -1;
-                            const p2 = flowPoint(mouse.x, mouse.y);
-                            bar.dropX = p2.x;
-                            bar.dropY = p2.y - 12;
-                        }
-                    }
-                    onReleased: function (mouse) {
-                        if (dragging) {
-                            moveToTarget(targetInfo(mouse.x, mouse.y));
-                        } else {
+                    onClicked: function (mouse) {
+                        if (mouse.button === Qt.RightButton)
+                            chipMenu.popup();
+                        else
                             dictList.toggle(chipHost.index);
-                        }
-                        dragging = false;
-                        bar.dragIndex = -1;
-                        bar.dropIndex = -1;
-                        bar.chipDragging = false;
                     }
-                    onCanceled: {
-                        dragging = false;
-                        bar.dragIndex = -1;
-                        bar.dropIndex = -1;
-                        bar.chipDragging = false;
+
+                    Menu {
+                        id: chipMenu
+                        title: chipHost.name
+
+                        MenuItem {
+                            text: qsTr("左移一位")
+                            enabled: chipHost.index > 0
+                            onTriggered: dictList.moveDictionary(chipHost.index,
+                                                                 chipHost.index - 1)
+                        }
+                        MenuItem {
+                            text: qsTr("右移一位")
+                            enabled: chipHost.index < dictList.totalCount - 1
+                            onTriggered: dictList.moveDictionary(chipHost.index,
+                                                                 chipHost.index + 1)
+                        }
+                        MenuItem {
+                            text: qsTr("移到最前")
+                            enabled: chipHost.index > 0
+                            onTriggered: dictList.moveDictionary(chipHost.index, 0)
+                        }
+                        MenuItem {
+                            text: qsTr("移到最后")
+                            enabled: chipHost.index < dictList.totalCount - 1
+                            onTriggered: dictList.moveDictionary(chipHost.index,
+                                                                 dictList.totalCount - 1)
+                        }
                     }
                 }
             }

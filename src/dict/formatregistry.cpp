@@ -74,6 +74,15 @@ QVector<DictFormatInfo> all()
          QStringLiteral("*.xdxf")},
         {QStringLiteral("dictd"), QStringLiteral("dictd (.index/.dict)"),
          {QStringLiteral("*.index")}, QStringLiteral("*.index")},
+#ifdef GDPP_WITH_GDCCORE
+        // Formats served only by the upstream engine (no built-in parser).
+        {QStringLiteral("babylon"), QStringLiteral("Babylon BGL"), {QStringLiteral("*.bgl")},
+         QStringLiteral("*.bgl")},
+        {QStringLiteral("epwing"), QStringLiteral("EPWING"), {QStringLiteral("*.ebz"), QStringLiteral("*.eb")},
+         QStringLiteral("*.ebz")},
+        {QStringLiteral("sdict"), QStringLiteral("SDict"), {QStringLiteral("*.sdict")},
+         QStringLiteral("*.sdict")},
+#endif
     };
 }
 

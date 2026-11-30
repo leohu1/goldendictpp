@@ -14,9 +14,12 @@
 #include "common/globalbroadcaster.hh"
 #include "config.hh"
 #include "dict/dictionary.hh"
+#include "dict/bgl.hh"
 #include "dict/dictdfiles.hh"
+#include "dict/epwing.hh"
 #include "dict/dsl.hh"
 #include "dict/mdx.hh"
+#include "dict/sdict.hh"
 #include "dict/stardict.hh"
 #include "dict/xdxf.hh"
 
@@ -186,14 +189,22 @@ std::vector<std::shared_ptr<DictSource>> makeGdcoreSources(const std::vector<std
         void loadingDictionary(const std::string &) noexcept override {}
     } init;
 
-    std::vector<std::string> mdx, others;
+    std::vector<std::string> mdx, bgl, epwing, xdxf, dictd, sdict;
     for (const auto &f : files) {
         const auto dot = f.find_last_of('.');
         const std::string ext = dot == std::string::npos ? std::string() : f.substr(dot + 1);
         if (ext == "mdx")
             mdx.push_back(f);
-        else
-            others.push_back(f);
+        else if (ext == "bgl")
+            bgl.push_back(f);
+        else if (ext == "ebz" || ext == "eb")
+            epwing.push_back(f);
+        else if (ext == "xdxf")
+            xdxf.push_back(f);
+        else if (ext == "index")
+            dictd.push_back(f);
+        else if (ext == "sdict")
+            sdict.push_back(f);
     }
 
     auto collect = [&sources](auto dicts) {
@@ -203,10 +214,16 @@ std::vector<std::shared_ptr<DictSource>> makeGdcoreSources(const std::vector<std
 
     if (!mdx.empty())
         collect(Mdx::makeDictionaries(mdx, indicesDir, init));
-
-    // Other formats keep using our built-in parsers for now: their factories have
-    // different signatures (some need no index dir) and need per-format wiring.
-    Q_UNUSED(others);
+    if (!bgl.empty())
+        collect(Bgl::makeDictionaries(bgl, indicesDir, init));
+    if (!epwing.empty())
+        collect(Epwing::makeDictionaries(epwing, indicesDir, init));
+    if (!xdxf.empty())
+        collect(Xdxf::makeDictionaries(xdxf, indicesDir, init));
+    if (!dictd.empty())
+        collect(DictdFiles::makeDictionaries(dictd, indicesDir, init));
+    if (!sdict.empty())
+        collect(Sdict::makeDictionaries(sdict, indicesDir, init));
     return sources;
 }
 

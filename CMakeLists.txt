@@ -109,6 +109,9 @@ if(GDPP_WITH_GDCCORE)
     target_include_directories(goldendictpp PRIVATE
         "${GD_ROOT}/src"
         "${GD_ROOT}/src/common"
+        "${GD_ROOT}/thirdparty"
+        "${GD_ROOT}/src/dict"
+        "${GD_ROOT}/src/dict/utils"
         "${GD_BUILD}/goldendict_autogen/include"
         "${VCPKG_EXPORT}/installed/x64-windows/include")
 

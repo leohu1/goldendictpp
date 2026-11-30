@@ -224,3 +224,12 @@ target_link_libraries(gdcore PUBLIC Qt6::Core Qt6::Gui Qt6::Network ZLIB::ZLIB)
 |---|---|---|---|
 | 内置解析器 | 35 | 297,000 | 0 |
 | **gdcore** | **36** | **12,361,403** | 0 |
+
+## 19. 格式接线（P3 部分）
+
+已接上游工厂：`Mdx` / `Bgl` / `Epwing` / `Xdxf` / `DictdFiles` / `Sdict`，
+并在 `formatregistry` 中登记 `*.bgl` / `*.ebz` / `*.eb` / `*.sdict`（仅 gdcore 构建）。
+需要补的两个 include 路径：`thirdparty`（eb/eb.h）与 `src/dict/utils`（dictfile.hh）。
+
+**已知限制**：`HONMON.ebz`（压缩 EPWING 包）上游工厂未返回词典对象，
+需先解包成 eb 目录（`ebzip`/`book` 结构）后再加载；当前会提示"不支持的词典格式"。 

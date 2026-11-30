@@ -138,6 +138,7 @@ ApplicationWindow {
 
             Rectangle {
                 anchors.right: parent.right
+                anchors.rightMargin: Metrics.rowPaddingX
                 width: 1
                 height: parent.height
                 color: Theme.hairline
@@ -249,6 +250,7 @@ ApplicationWindow {
 
                             AquaSegmented {
                                 anchors.right: parent.right
+                                anchors.rightMargin: Metrics.rowPaddingX
                                 anchors.verticalCenter: parent.verticalCenter
                                 items: [qsTr("跟随系统"), qsTr("浅色"), qsTr("深色")]
                                 currentIndex: Theme.mode === "system" ? 0 : (Theme.mode === "light" ? 1 : 2)
@@ -264,6 +266,7 @@ ApplicationWindow {
 
                             AquaSegmented {
                                 anchors.right: parent.right
+                                anchors.rightMargin: Metrics.rowPaddingX
                                 anchors.verticalCenter: parent.verticalCenter
                                 items: [qsTr("跟随系统"), qsTr("中文"), qsTr("English")]
                                 currentIndex: aqua.language === "zh_CN" ? 1
@@ -280,6 +283,7 @@ ApplicationWindow {
 
                             Row {
                                 anchors.right: parent.right
+                                anchors.rightMargin: Metrics.rowPaddingX
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 8
 
@@ -308,7 +312,7 @@ ApplicationWindow {
 
                             AquaToggle {
                                 anchors.right: parent.right
-                                anchors.rightMargin: 12
+                                anchors.rightMargin: Metrics.rowPaddingX
                                 checked: Theme.materials
                                 onClicked: Theme.materials = checked
                             }
@@ -321,7 +325,7 @@ ApplicationWindow {
                             AquaCombo {
                                 id: audioDeviceCombo
                                 anchors.right: parent.right
-                                anchors.rightMargin: 12
+                                anchors.rightMargin: Metrics.rowPaddingX
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: 250
                                 textRole: "name"
@@ -369,7 +373,7 @@ ApplicationWindow {
                             Text {
                                 id: audioTestLabel
                                 anchors.right: parent.right
-                                anchors.rightMargin: 12
+                                anchors.rightMargin: Metrics.rowPaddingX
                                 anchors.verticalCenter: parent.verticalCenter
                                 font.family: "Consolas"
                                 font.pixelSize: 11
@@ -383,6 +387,7 @@ ApplicationWindow {
 
                             AquaSpin {
                                 anchors.right: parent.right
+                                anchors.rightMargin: Metrics.rowPaddingX
                                 anchors.verticalCenter: parent.verticalCenter
                                 value: Theme.sidebarWidth
                                 onValueChanged: Theme.sidebarWidth = value
@@ -409,6 +414,7 @@ ApplicationWindow {
 
                             Row {
                                 anchors.right: parent.right
+                                anchors.rightMargin: Metrics.rowPaddingX
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 8
 
@@ -432,7 +438,7 @@ ApplicationWindow {
 
                             Row {
                                 anchors.right: parent.right
-                                anchors.rightMargin: 12
+                                anchors.rightMargin: Metrics.rowPaddingX
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 8
 
@@ -470,7 +476,7 @@ ApplicationWindow {
                                 text: dictList.ftsIndexing ? qsTr("建立中…") : qsTr("建立全文索引")
                                 enabled: !dictList.ftsIndexing && dictList.ftsTotalCount > 0
                                 anchors.right: parent.right
-                                anchors.rightMargin: 12
+                                anchors.rightMargin: Metrics.rowPaddingX
                                 anchors.verticalCenter: parent.verticalCenter
                                 onClicked: dictList.buildFullTextIndexes()
                             }
@@ -617,7 +623,7 @@ ApplicationWindow {
 
                             AquaToggle {
                                 anchors.right: parent.right
-                                anchors.rightMargin: 12
+                                anchors.rightMargin: Metrics.rowPaddingX
                                 checked: aqua.scanPopupEnabled
                                 onClicked: aqua.scanPopupEnabled = checked
                             }
@@ -629,7 +635,7 @@ ApplicationWindow {
 
                             AquaToggle {
                                 anchors.right: parent.right
-                                anchors.rightMargin: 12
+                                anchors.rightMargin: Metrics.rowPaddingX
                                 checked: aqua.scanPopupAutoHide
                                 onClicked: aqua.scanPopupAutoHide = checked
                             }
@@ -641,7 +647,7 @@ ApplicationWindow {
 
                             AquaToggle {
                                 anchors.right: parent.right
-                                anchors.rightMargin: 12
+                                anchors.rightMargin: Metrics.rowPaddingX
                                 checked: aqua.doubleCopyEnabled
                                 onClicked: aqua.doubleCopyEnabled = checked
                             }
@@ -653,7 +659,7 @@ ApplicationWindow {
 
                             Row {
                                 anchors.right: parent.right
-                                anchors.rightMargin: 12
+                                anchors.rightMargin: Metrics.rowPaddingX
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 8
 
@@ -678,7 +684,7 @@ ApplicationWindow {
 
                             AquaButton {
                                 anchors.right: parent.right
-                                anchors.rightMargin: 12
+                                anchors.rightMargin: Metrics.rowPaddingX
                                 text: qsTr("打开弹窗")
                                 onClicked: aqua.showScanPopup(lookup.currentWord)
                             }

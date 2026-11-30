@@ -51,6 +51,10 @@ src/qml/     Main（无边框三栏 + 玻璃 chrome）· ArticleWeb（QtWebEngin
 | dictd | `.index` + `.dict[.gz]` | ✅ | 纯文本索引 + 数据块 |
 | EPWING / ZIM / Babylon BGL / MDX 3.0 / LZO | — | 🟡 | 上游引擎（gdcore）已支持，接线中 |
 
+> ⚠️ **内置 MDX 解析器尚不完整**：词典头/索引解析有缺陷（词条表几乎为空 → 查询 0 命中）。
+> 因此**默认构建即启用 gdcore**（`build-upstream/gdcore.lib` 存在时自动 ON）。
+> 仅内置的对照构建：`cmake --preset builtin-release`。
+
 **可选：接入 goldendict-ng 引擎（gdcore）**
 
 `-DGDPP_WITH_GDCCORE=ON` 时，MDX 交给上游引擎解析，内置解析器保留为回退路径。上游引擎额外带来：

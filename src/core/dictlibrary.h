@@ -120,6 +120,10 @@ public:
     // Find and play the pronunciation of `word` in the first dictionary that has
     // one (sound://, snd://, gdau:// or a bare MDD audio path).
     Q_INVOKABLE bool playWordSound(const QString &word);
+    // Cached audio availability. Unknown URLs are hidden immediately and probed
+    // on a worker thread; audioProbeFinished() asks the view to re-render.
+    Q_INVOKABLE bool audioAvailable(const QString &url) const;
+    Q_INVOKABLE bool audioAvailabilityKnown(const QString &url) const;
     // Last playback diagnostics ("status=… error=… pos=…") for debugging audio.
     Q_INVOKABLE QString audioDebugInfo() const;
     // [{ id, name, isDefault }] — audio output devices the user can pick from.
@@ -160,6 +164,7 @@ signals:
     // Emitted once when the endpoint volume is too low to hear 0.5 s audio.
     void audioVolumeWarning(const QString &message);
     void audioPlaybackFailed(const QString &message);
+    void audioProbeFinished();
     void audioPlaybackStarted(const QString &message);
 
 private:
@@ -173,6 +178,10 @@ private:
 public:
     Q_INVOKABLE QString lastPlaybackReport() const { return m_lastPlaybackReport; }
 private:
+    // Availability cache: url -> has bytes. Probes run off the UI thread.
+    mutable QHash<QString, bool> m_audioCache;
+    mutable QSet<QString> m_audioProbing;
+    bool probeAudioData(const QString &url) const;
     QString m_audioError;
     int m_audioStatus = -1;
     QString m_audioDeviceId;

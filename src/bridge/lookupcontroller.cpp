@@ -1,6 +1,7 @@
 #include "lookupcontroller.h"
 
 #include <QDebug>
+#include <QTimer>
 #include <QElapsedTimer>
 #include <QRegularExpression>
 #include <QRegularExpressionMatchIterator>
@@ -18,6 +19,16 @@ LookupController::LookupController(DictLibrary *library, AquaTheme *theme, QObje
 {
     if (m_theme) {
         connect(m_theme, &AquaTheme::darkChanged, this, [this] { rerender(); });
+    }
+    if (m_library) {
+        // Pronunciation availability is probed in the background; rebuild the page
+        // once the answer is cached so the speaker button can appear.
+        connect(m_library, &DictLibrary::audioProbeFinished, this, [this] {
+            QTimer::singleShot(120, this, [this] {
+                if (m_mode == 0 && !m_currentWord.isEmpty())
+                    buildPage();
+            });
+        });
     }
     // Initial page is the welcome/empty state (no built-in demo content).
     buildPage();

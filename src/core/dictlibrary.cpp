@@ -29,6 +29,7 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <functional>
 #include "articlehtml.h"
 #include "linkutils.h"
 #include "dict/formatregistry.h"
@@ -42,7 +43,8 @@ const char *const kColorCycle[] = {"accent", "green", "orange", "purple", "red"}
 
 // Defined further down; declared here because lookup() needs it.
 QString firstAudioUrl(const QString &html);
-QString rewriteAudioElements(const QString &html);
+QString rewriteAudioElements(const QString &html,
+                            const std::function<bool(const QString &)> &available);
 
 // Audio diagnostics are off unless AQUA_AUDIO_DEBUG is set.
 bool audioDebugEnabled()
@@ -686,7 +688,11 @@ QVector<ArticleSection> DictLibrary::lookup(const QString &word, int maxPerDict)
             html += QStringLiteral(
                         "<div class=\"hw-row\"><span class=\"hw\" style=\"font-size:24px\">%1</span></div>")
                         .arg(hit.first.toHtmlEscaped());
-            html += inlineArticleResources(rewriteAudioElements(normalizeDictMarkup(hit.second)),
+            html += inlineArticleResources(rewriteAudioElements(normalizeDictMarkup(hit.second),
+                                                [this](const QString &u) {
+                                                    return audioAvailabilityKnown(u)
+                                                        && audioAvailable(u);
+                                                }),
                                             d.source.get());
             html += QStringLiteral("<hr style=\"border:0;border-top:1px solid var(--sep);margin:12px 0\">");
         }
@@ -699,10 +705,19 @@ QVector<ArticleSection> DictLibrary::lookup(const QString &word, int maxPerDict)
         s.colorKey = d.colorKey;
         s.html = html;
         s.audioUrl = firstAudioUrl(html);
+        // Hide the speaker until the container is known to hold the audio bytes.
+        // Unknown URLs are probed in the background; audioProbeFinished() makes
+        // the controller rebuild the page so the button can appear.
+        if (!s.audioUrl.isEmpty() && !audioAvailable(s.audioUrl))
+            s.audioUrl.clear();
         if (s.audioUrl.isEmpty()) {
             for (const auto &hit : hits) {
                 const QString url = firstAudioUrl(hit.second);
-                if (!url.isEmpty()) {
+                if (url.isEmpty())
+                    continue;
+                // Same rule as above: only known-available URLs may render a
+                // button; unknown ones are probed in the background.
+                if (audioAvailable(url)) {
                     s.audioUrl = url;
                     break;
                 }
@@ -1720,8 +1735,13 @@ namespace {
 // bridge, so nothing plays. Rewriting them into plain anchors with an
 // explicit "▶" label makes every speaker behave like the card-header button
 // (real clicks then reach QML's navigation handler).
-QString rewriteAudioElements(const QString &html)
+QString rewriteAudioElements(const QString &html,
+                            const std::function<bool(const QString &)> &available)
 {
+    // Only rewrite speakers whose audio bytes are known to exist: the button must
+    // never look clickable when the container has no sound (e.g. the image-only
+    // Oxford package). Availability here is cache-only — the lookup path must not
+    // block; unknown URLs stay as-is and are probed in the background.
     static const QRegularExpression audioScheme(
         QStringLiteral("^(?:gdau|audio|sound|snd)://"),
         QRegularExpression::CaseInsensitiveOption);
@@ -1731,11 +1751,29 @@ QString rewriteAudioElements(const QString &html)
 
     QString out = html;
 
-    // 1) <img src="sound:…"> / <img src="gdau:…"> → a labelled anchor.
+    // 1) <img src="sound:…"> / <img src="gdau:…"> → a labelled anchor (only when
+    //    the audio data is present).
     static const QRegularExpression imgRe(
         QStringLiteral("<img\\b[^>]*\\bsrc\\s*=\\s*[\"']((?:sound|snd|gdau|audio):[^\"']+)[\"'][^>]*>"),
         QRegularExpression::CaseInsensitiveOption);
-    out.replace(imgRe, QStringLiteral("<a href=\"\\1\" title=\"发音\">&#9654;</a>"));
+    {
+        QString replaced;
+        qsizetype lastImg = 0;
+        auto iit = imgRe.globalMatch(out);
+        while (iit.hasNext()) {
+            const auto im = iit.next();
+            if (!available(im.captured(1)))
+                continue;
+            replaced += out.mid(lastImg, im.capturedStart() - lastImg);
+            replaced += QStringLiteral("<a href=\"%1\" title=\"发音\">&#9654;</a>")
+                            .arg(im.captured(1).toHtmlEscaped());
+            lastImg = im.capturedEnd();
+        }
+        if (lastImg > 0) {
+            replaced += out.mid(lastImg);
+            out = replaced;
+        }
+    }
 
     // 2) Anchors that already carry an audio href: replace their contents with ▶.
     static const QRegularExpression anchorRe(
@@ -1767,7 +1805,7 @@ QString rewriteAudioElements(const QString &html)
                     audioUrl = pm.captured(1);
             }
         }
-        if (!audioScheme.match(audioUrl).hasMatch()) {
+        if (!audioScheme.match(audioUrl).hasMatch() || !available(audioUrl)) {
             continue;
         }
         result += out.mid(last, m.capturedStart() - last);
@@ -1785,3 +1823,70 @@ QString rewriteAudioElements(const QString &html)
 }
 
 } // namespace
+
+bool DictLibrary::audioAvailabilityKnown(const QString &url) const
+{
+    return m_audioCache.contains(url);
+}
+
+// Blocking byte probe; only ever called from a worker thread.
+bool DictLibrary::probeAudioData(const QString &url) const
+{
+    const QString raw = url.trimmed();
+    if (raw.isEmpty())
+        return false;
+    if (raw.startsWith(QLatin1String("gdau://")) || raw.startsWith(QLatin1String("audio://"))) {
+#ifdef GDPP_WITH_GDCCORE
+        const int sep = raw.indexOf(QLatin1String("://"));
+        const QString rest = raw.mid(sep + 3);
+        const int slash = rest.indexOf(QLatin1Char('/'));
+        const QString dictId = slash > 0 ? rest.left(slash) : rest;
+        QString path = slash > 0 ? rest.mid(slash + 1) : QString();
+        path = QUrl::fromPercentEncoding(path.toUtf8());
+        QString mime;
+        return !gdcoreResource(dictId, path, &mime).isEmpty();
+#else
+        return false;
+#endif
+    }
+    QString path = raw;
+    const int sep = raw.indexOf(QLatin1String("://"));
+    if (sep > 0)
+        path = raw.mid(sep + 3);
+    path = QUrl::fromPercentEncoding(path.toUtf8());
+    for (const auto &d : m_dicts) {
+        if (!d.enabled || !d.valid || !d.source)
+            continue;
+        if (!d.source->resource(path).isEmpty())
+            return true;
+        if (!d.source->resource(QLatin1Char('/') + path).isEmpty())
+            return true;
+    }
+    return false;
+}
+
+bool DictLibrary::audioAvailable(const QString &url) const
+{
+    if (url.isEmpty())
+        return false;
+    const auto cached = m_audioCache.constFind(url);
+    if (cached != m_audioCache.constEnd())
+        return cached.value();
+    if (m_audioProbing.contains(url))
+        return false;
+    m_audioProbing.insert(url);
+    DictLibrary *self = const_cast<DictLibrary *>(this);
+    const QString probeUrl = url;
+    // Never block the UI: the probe runs on a worker and the answer is cached.
+    QtConcurrent::run([self, probeUrl]() {
+        const bool ok = self->probeAudioData(probeUrl);
+        QMetaObject::invokeMethod(self, [self, probeUrl, ok]() {
+            self->m_audioProbing.remove(probeUrl);
+            self->m_audioCache.insert(probeUrl, ok);
+            if (audioDebugEnabled())
+                fprintf(stderr, "[audio] probe %s -> %d\n", qUtf8Printable(probeUrl), int(ok));
+            emit self->audioProbeFinished();
+        }, Qt::QueuedConnection);
+    });
+    return false;
+}

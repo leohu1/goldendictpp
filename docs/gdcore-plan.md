@@ -86,3 +86,19 @@ target_link_libraries(gdcore PUBLIC Qt6::Core Qt6::Gui Qt6::Network ZLIB::ZLIB)
 1. 把 gdcore 源清单扩到"core 全集"（约 40 个 .cc），用 glob + 排除列表维护。
 2. 补 `config.hh` 依赖（配置单例）——可能需要最小桩实现。
 3. 目标：先让 gdcore 编译通过，再写 `gdcore_source.h` 适配 DictSource。
+
+## 9. 第二轮编译实测（core 全集 glob）
+
+- 配置通过；编译到 **26/52** 后中断，错误分四类：
+  1. UI 耦合：`keyboardstate.cc`/`tiff.cc`/`main.cc` 引 `QApplication`/`mainwindow.hh`；`common/utils.hh` 引 `QWidget`
+  2. 生成头：`initializing.hh` 引 `ui_initializing.h`（Qt Designer 生成）
+  3. WebEngine：`weburlrequestinterceptor.hh` 引 `QWebEngineUrlRequestInterceptor`
+  4. 文件名遮蔽：仓库根的 `version` 文件被 C++20 的 `#include <version>` 命中 → C2059
+- 结论：**排除法不可行**（牵一发动全身），改用「显式白名单 + 链接 Qt6::Widgets」；
+  `utils.hh` 类 core 工具依赖 QWidget，因此 gdcore 需链 Widgets（仍不含 UI 代码）。
+- 试验工程已归档到 `cmake/gdcore/CMakeLists.txt`（可复用，不被 .gitignore 忽略）。
+
+### 下一步（第三轮）
+1. 改为白名单：只列 `dict/*.cc` + 明确验证过无 UI 依赖的 core 文件（ufile/dictzip/indexedzip/folding/text/htmlescape/langcoder/globalbroadcaster/config…）。
+2. 链接 Qt6::Widgets + 去掉 `GD_ROOT` 于 include dirs（已做，避免 `version` 遮蔽）。
+3. 每加一个文件即编译一次，逐步收敛；目标产出 `libgdcore.a`。

@@ -8,6 +8,8 @@
 #include <QAudioOutput>
 #include <QBuffer>
 #include <QDirIterator>
+#include <QAudioDevice>
+#include <QMediaDevices>
 #include <QMediaPlayer>
 #include <QUrlQuery>
 #include <QtConcurrent>
@@ -31,6 +33,13 @@ const char *const kColorCycle[] = {"accent", "green", "orange", "purple", "red"}
 
 // Defined further down; declared here because lookup() needs it.
 QString firstAudioUrl(const QString &html);
+
+// Audio diagnostics are off unless AQUA_AUDIO_DEBUG is set.
+bool audioDebugEnabled()
+{
+    static const bool on = qEnvironmentVariableIsSet("AQUA_AUDIO_DEBUG");
+    return on;
+}
 
 // Headwords often carry "( noun )" / "[¹]" decorations; normalise for exact
 // comparison so reverse-lookup dictionaries do not match random entries.
@@ -280,6 +289,7 @@ DictLibrary::DictLibrary(QObject *parent)
     : QAbstractListModel(parent)
     , m_settings(aquaSettingsPath(), QSettings::IniFormat)
 {
+    m_audioDeviceId = m_settings.value(QStringLiteral("audio/device")).toString();
     m_folders = m_settings.value(QStringLiteral("dictFolders")).toStringList();
     {
         // Normalise legacy/persisted entries (older builds stored file:// URLs).
@@ -1002,11 +1012,60 @@ bool DictLibrary::startPlayback(const QByteArray &raw)
     if (raw.isEmpty())
         return false;
 
+    // MDict dictionaries usually ship Speex in an Ogg container (.spx). The
+    // format is inspected and logged before handing the buffer to QMediaPlayer.
+    const QString format = sniffMime(raw);
+    const quint64 bytes = quint64(raw.size());
+    const bool oggSpeex = raw.startsWith("OggS")
+        && raw.contains(QByteArray("Speex   "));
+
     if (!m_player) {
         m_audioOutput = std::make_unique<QAudioOutput>();
         m_player = std::make_unique<QMediaPlayer>();
         m_player->setAudioOutput(m_audioOutput.get());
+        QObject::connect(m_player.get(), &QMediaPlayer::mediaStatusChanged, m_player.get(),
+                         [this](QMediaPlayer::MediaStatus status) {
+                             m_audioStatus = int(status);
+                             if (audioDebugEnabled()) fprintf(stderr, "[audio] status=%d\n", int(status));
+                             fflush(stderr);
+                         });
+        QObject::connect(m_player.get(), &QMediaPlayer::errorOccurred, m_player.get(),
+                         [this](QMediaPlayer::Error error, const QString &message) {
+                             m_audioError = message.isEmpty()
+                                 ? QStringLiteral("error %1").arg(int(error))
+                                 : message;
+                             if (audioDebugEnabled()) fprintf(stderr, "[audio] error=%d msg=%s\n", int(error),
+                                     qUtf8Printable(message));
+                             fflush(stderr);
+                         });
+        QObject::connect(m_player.get(), &QMediaPlayer::playbackStateChanged, m_player.get(),
+                         [](QMediaPlayer::PlaybackState state) {
+                             if (audioDebugEnabled()) fprintf(stderr, "[audio] playbackState=%d\n", int(state));
+                             fflush(stderr);
+                         });
     }
+
+    // Route to the device the user picked (empty = system default).
+    if (!m_audioDeviceId.isEmpty()) {
+        const auto devices = QMediaDevices::audioOutputs();
+        for (const QAudioDevice &dev : devices) {
+            if (QString::fromUtf8(dev.id()) == m_audioDeviceId) {
+                if (m_audioOutput->device().id() != dev.id()) {
+                    if (audioDebugEnabled()) fprintf(stderr, "[audio] switching device to %s\n",
+                            qUtf8Printable(dev.description()));
+                    m_audioOutput->setDevice(dev);
+                }
+                break;
+            }
+        }
+    }
+
+    if (audioDebugEnabled()) fprintf(stderr, "[audio] start format=%s bytes=%llu spx=%d device=%s vol=%.2f\n",
+            qUtf8Printable(format), static_cast<unsigned long long>(bytes), int(oggSpeex),
+            qUtf8Printable(m_audioOutput->device().description()),
+            double(m_audioOutput ? m_audioOutput->volume() : -1.0));
+    fflush(stderr);
+
     m_audioBuffer = std::make_unique<QBuffer>();
     m_audioBuffer->setData(raw);
     m_audioBuffer->open(QIODevice::ReadOnly);
@@ -1290,4 +1349,58 @@ bool DictLibrary::containsWord(const QString &word) const
         }
     }
     return false;
+}
+
+QString DictLibrary::audioDebugInfo() const
+{
+    QString info = QStringLiteral("status=%1").arg(m_audioStatus);
+    if (!m_audioError.isEmpty())
+        info += QStringLiteral(" error=%1").arg(m_audioError);
+    if (m_player) {
+        info += QStringLiteral(" pos=%1/%2 state=%3")
+                    .arg(m_player->position())
+                    .arg(m_player->duration())
+                    .arg(int(m_player->playbackState()));
+    } else {
+        info += QStringLiteral(" player=null");
+    }
+    return info;
+}
+
+QVariantList DictLibrary::audioDevices() const
+{
+    QVariantList out;
+    const QAudioDevice def = QMediaDevices::defaultAudioOutput();
+    const auto devices = QMediaDevices::audioOutputs();
+    for (const QAudioDevice &dev : devices) {
+        QVariantMap item;
+        item.insert(QStringLiteral("id"), QString::fromUtf8(dev.id()));
+        item.insert(QStringLiteral("name"), dev.description());
+        item.insert(QStringLiteral("isDefault"), dev.id() == def.id());
+        out.append(item);
+    }
+    return out;
+}
+
+QString DictLibrary::audioDevice() const
+{
+    return m_audioDeviceId;
+}
+
+void DictLibrary::setAudioDevice(const QString &id)
+{
+    if (m_audioDeviceId == id)
+        return;
+    m_audioDeviceId = id;
+    m_settings.setValue(QStringLiteral("audio/device"), id);
+    m_settings.sync();
+    if (m_audioOutput) {
+        const auto devices = QMediaDevices::audioOutputs();
+        for (const QAudioDevice &dev : devices) {
+            if (QString::fromUtf8(dev.id()) == id) {
+                m_audioOutput->setDevice(dev);
+                break;
+            }
+        }
+    }
 }

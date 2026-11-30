@@ -1,4 +1,6 @@
 #include <QApplication>
+#include <QEventLoop>
+#include <QTimer>
 #include <QDir>
 #include <QFile>
 #include <QImage>
@@ -252,13 +254,41 @@ int main(int argc, char *argv[])
         _exit(0);
     }
 
+    // AQUA_AUDIO_DEVICE=<name substring> : select the audio output device.
+    if (qEnvironmentVariableIsSet("AQUA_AUDIO_DEVICE")) {
+        const QString wanted = qEnvironmentVariable("AQUA_AUDIO_DEVICE");
+        for (const QVariant &v : library.audioDevices()) {
+            const QVariantMap m = v.toMap();
+            if (wanted.isEmpty() || m.value(QStringLiteral("name")).toString().contains(wanted)) {
+                library.setAudioDevice(m.value(QStringLiteral("id")).toString());
+                break;
+            }
+        }
+    }
+
     // AQUA_PLAY_WORD=<word> : look up and play the word's pronunciation, then exit.
     if (qEnvironmentVariableIsSet("AQUA_PLAY_WORD")) {
         const QString word = qEnvironmentVariable("AQUA_PLAY_WORD");
         const QVariantList glosses = library.glossesFor(word, 1);
+        const bool playing = library.playWordSound(word);
         fprintf(stdout, "AUDIO word=<%s> glosses=%d play=%d\n",
-                qUtf8Printable(word), int(glosses.size()),
-                int(library.playWordSound(word)));
+                qUtf8Printable(word), int(glosses.size()), int(playing));
+        fflush(stdout);
+        // Give the media backend time to load/play before reporting the result.
+        QEventLoop loop;
+        QTimer::singleShot(2500, &loop, &QEventLoop::quit);
+        loop.exec();
+        fprintf(stdout, "AUDIO info=%s\n", qUtf8Printable(library.audioDebugInfo()));
+        const QVariantList devices = library.audioDevices();
+        fprintf(stdout, "AUDIO devices=%d selected=<%s>\n", int(devices.size()),
+                qUtf8Printable(library.audioDevice()));
+        for (const QVariant &v : devices) {
+            const QVariantMap m = v.toMap();
+            fprintf(stdout, "  %s default=%d %s\n",
+                    qUtf8Printable(m.value(QStringLiteral("name")).toString()),
+                    int(m.value(QStringLiteral("isDefault")).toBool()),
+                    qUtf8Printable(m.value(QStringLiteral("id")).toString()));
+        }
         fflush(stdout);
         _exit(0);
     }

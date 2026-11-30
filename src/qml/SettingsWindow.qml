@@ -298,6 +298,37 @@ ApplicationWindow {
                         }
 
                         SettingsRow {
+                            label: qsTr("发音设备")
+                            hint: qsTr("词典读音（如 M&W 的发音）从哪个设备播放")
+
+                            ComboBox {
+                                id: audioDeviceCombo
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 250
+                                textRole: "name"
+                                model: {
+                                    const list = [{ id: "", name: qsTr("跟随系统默认") }];
+                                    const devices = dictList.audioDevices();
+                                    for (let i = 0; i < devices.length; ++i)
+                                        list.push(devices[i]);
+                                    return list;
+                                }
+                                currentIndex: {
+                                    const selected = dictList.audioDevice();
+                                    for (let i = 0; i < model.length; ++i) {
+                                        if (model[i].id === selected)
+                                            return i;
+                                    }
+                                    return 0;
+                                }
+                                onActivated: function (index) {
+                                    dictList.setAudioDevice(model[index].id);
+                                }
+                            }
+                        }
+                        SettingsRow {
                             label: qsTr("侧栏宽度")
                             hint: qsTr("资料库导航栏宽度（180–360 px）")
 

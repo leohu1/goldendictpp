@@ -120,6 +120,12 @@ public:
     // Find and play the pronunciation of `word` in the first dictionary that has
     // one (sound://, snd://, gdau:// or a bare MDD audio path).
     Q_INVOKABLE bool playWordSound(const QString &word);
+    // Last playback diagnostics ("status=… error=… pos=…") for debugging audio.
+    Q_INVOKABLE QString audioDebugInfo() const;
+    // [{ id, name, isDefault }] — audio output devices the user can pick from.
+    Q_INVOKABLE QVariantList audioDevices() const;
+    Q_INVOKABLE void setAudioDevice(const QString &id);
+    Q_INVOKABLE QString audioDevice() const;
     // [{ dict: QString, text: QString }] short plain-text glosses for a single
     // word, used by the translation view. `maxDicts` limits how many dictionaries
     // contribute.
@@ -146,6 +152,9 @@ signals:
 
 private:
     bool startPlayback(const QByteArray &data);
+    QString m_audioError;
+    int m_audioStatus = -1;
+    QString m_audioDeviceId;
     std::unique_ptr<QMediaPlayer> m_player;
     std::unique_ptr<QAudioOutput> m_audioOutput;
     std::unique_ptr<QBuffer> m_audioBuffer;

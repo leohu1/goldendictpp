@@ -163,3 +163,13 @@ target_link_libraries(gdcore PUBLIC Qt6::Core Qt6::Gui Qt6::Network ZLIB::ZLIB)
 1. 写 `gdcore_source.h` 适配层（工厂批量接管文件夹 → Dictionary::Class → DictSource）。
 2. `formatregistry` 双轨灰度：gdcore 优先、自研回退，AQUA_DIAG 对拍 F:\DICT。
 3. 运行期 DLL 随 windeployqt 自动部署，无需手动 PATH。
+
+## 15. 适配层进展（WIP）
+
+`src/dict/gdcore/gdcore_source.{h,cpp}` 已写好并接入上游构建目标 `gdcore_adapter_test`：
+- `GdcoreSource : DictSource` 包装 `Dictionary::Class`：`prefixMatch` + `getAllMatches`
+  + `getArticle` + `getFullData` 已按上游真实签名实现（`WordMatch::word` 为 `std::u32string`，
+  用 `QString::fromStdU32String` 转换；文章数据用 `getFullData()`）。
+- `makeGdcoreSources()` 目前只启用 **Mdx::makeDictionaries**（P1 目标）；其余格式工厂签名各异待对齐。
+- 剩余 1 处编译问题：`Dictionary::Class::getName()/getDescription()` 的返回类型判断
+  （QString vs std::string 的转换在 MSVC 下报 C2446/C2664 自相矛盾，需直接看头文件声明确认）。

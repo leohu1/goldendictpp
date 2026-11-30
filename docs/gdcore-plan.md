@@ -208,9 +208,19 @@ target_link_libraries(gdcore PUBLIC Qt6::Core Qt6::Gui Qt6::Network ZLIB::ZLIB)
 | 事项 | 状态 | 证据 |
 |---|---|---|
 | P0 适配层取词 | ✅ | `天`→3 命中、`花`→3 命中（antialias 崩溃根因=GlobalBroadcaster 配置未初始化） |
-| P1 主程序接入 | ✅ | `-DGDPP_WITH_GDCCORE=ON`；F:\DICT 75 本 / 2472 万词条 / 0 错误 |
+| P1 主程序接入 | ✅ | `-DGDPP_WITH_GDCCORE=ON`；F:\DICT 36 本 / 1236 万词条 / 0 错误（内置解析器 35 本 / 29.7 万） |
 | P1 MDD 资源 | ✅ | `bres://` scheme + data URI 内联；牛津高阶样式/发音图标正常 |
 | P1 历史导航+持久化 | ✅ | back/forward 栈、Alt+←/→、settings.ini 持久化（实测 apple→book→back） |
 | P2 全局热键 | ✅ | Ctrl+Alt+Q（Ctrl+Alt+D 被系统占用），实测剪贴板词进入查询 |
 | P2 全文搜索/翻译 | ⬜ | 上游 xapian 可复用，待接线 |
 | P3 EPWING/BGL/ZIM | ⬜ | 上游已支持（eb 子模块已编入），待格式工厂对接 |
+
+## 18. 统计口径更正
+
+早期 `dicts=75 / 2472 万` 系重复计数：`AQUA_DICTS` 与持久化配置同时指向 F:\DICT，扫描器未去重。
+清理后准确数据（同一 F:\DICT，36 个 mdx）：
+
+| 引擎 | 词典数 | 词条数 | 错误 |
+|---|---|---|---|
+| 内置解析器 | 35 | 297,000 | 0 |
+| **gdcore** | **36** | **12,361,403** | 0 |

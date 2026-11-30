@@ -57,7 +57,7 @@ src/qml/     Main（无边框三栏 + 玻璃 chrome）· ArticleWeb（QtWebEngin
 
 - **MDD 资源**（图片/发音/CSS/脚本）——通过自定义 `bres://` scheme 提供给 WebEngine
 - LZO 压缩、MDX 3.0、后续可扩展 EPWING/BGL/ZIM
-- 实测 F:\DICT：**75 本词典 / 2472 万词条 / 0 错误**（内置解析器为 41 本 / 29.7 万词条）
+- 实测 F:\DICT：**36 本词典 / 1236 万词条 / 0 错误**（内置解析器为 35 本 / 29.7 万词条；差额主要是一部诗词全文词典的完整索引）
 
 构建步骤见 [docs/gdcore-plan.md](docs/gdcore-plan.md)：先编 `goldendict-ng` 产出 `build-upstream/gdcore.lib`，再以该选项配置本项目。
 

@@ -41,6 +41,9 @@ html,body{margin:0;padding:0;background:transparent;}
 body{font-family:"Segoe UI","SF Pro Text","PingFang SC","Microsoft YaHei UI",sans-serif;
      color:var(--label);-webkit-font-smoothing:antialiased;}
 .page{padding:@TOP@px 28px @BOTTOM@px 28px;max-width:820px;margin:0 auto;}
+/* ---- lookup variant note ---- */
+.lookup-note{font-size:12px;color:var(--label3);margin:2px 0 10px}
+.lookup-note a{color:var(--accent);text-decoration:none}
 /* ---- translation view ---- */
 .xl-head{font-size:12px;color:var(--label3);margin:2px 0 10px}
 .xl-table{border-collapse:collapse;width:100%}

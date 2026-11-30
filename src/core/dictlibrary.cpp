@@ -31,6 +31,7 @@
 #include <algorithm>
 #include <functional>
 #include "articlehtml.h"
+#include "textnormalize.h"
 #include "linkutils.h"
 #include "dict/formatregistry.h"
 #ifdef GDPP_WITH_GDCCORE
@@ -668,6 +669,54 @@ void DictLibrary::bumpRevision()
 
 QVector<ArticleSection> DictLibrary::lookup(const QString &word, int maxPerDict) const
 {
+    // Merge hits from the spelling as typed and from normalized variants
+    // (full-width → half-width, case, Simplified ↔ Traditional, English
+    // inflections). One section per dictionary, earliest variant wins, so a
+    // partial exact match (e.g. only 2 dictionaries have "apples") is enriched
+    // with the lemma "apple" instead of stopping there.
+    const QString trimmed = word.trimmed();
+    const QStringList variants = TextNormalize::queryVariants(trimmed);
+    QVector<ArticleSection> sections;
+    QSet<QString> seenDicts;
+    QStringList contributors;
+
+    for (const QString &variant : variants) {
+        if (sections.size() >= 12)
+            break;
+        const QVector<ArticleSection> found = lookupExact(variant, maxPerDict);
+        if (found.isEmpty())
+            continue;
+        contributors << variant;
+        for (const ArticleSection &section : found) {
+            if (seenDicts.contains(section.dictName))
+                continue;
+            seenDicts.insert(section.dictName);
+            sections.append(section);
+        }
+    }
+    if (sections.isEmpty())
+        return sections;
+
+    QString used;
+    for (const QString &variant : contributors) {
+        if (variant.compare(trimmed, Qt::CaseInsensitive) != 0) {
+            used = variant;
+            break;
+        }
+    }
+    if (!used.isEmpty()) {
+        const QString note = QStringLiteral(
+                                 "<div class=\"lookup-note\">已按「%1」检索 "
+                                 "<a href=\"entry://%2\">跳到该词条</a></div>")
+                                 .arg(used.toHtmlEscaped(),
+                                      QString::fromUtf8(QUrl::toPercentEncoding(used)));
+        sections[0].html.prepend(note);
+    }
+    return sections;
+}
+
+QVector<ArticleSection> DictLibrary::lookupExact(const QString &word, int maxPerDict) const
+{
     QVector<ArticleSection> sections;
     for (const auto &d : m_dicts) {
         if (!d.enabled || !d.valid || !d.source)
@@ -730,22 +779,86 @@ QVector<ArticleSection> DictLibrary::lookup(const QString &word, int maxPerDict)
 
 QStringList DictLibrary::suggestions(const QString &prefix, int max) const
 {
-    QStringList out;
-    for (const auto &d : m_dicts) {
-        if (!d.enabled || !d.valid || !d.source)
-            continue;
-        if (!visibleInGroup(d))
-            continue;
-        for (const QString &w : d.source->suggestions(prefix, max)) {
-            // Some engines return "nearest" entries rather than true prefixes;
-            // only keep headwords that really start with what was typed.
-            if (!w.startsWith(prefix, Qt::CaseInsensitive))
+    const QString trimmed = prefix.trimmed();
+    if (trimmed.isEmpty() || max <= 0)
+        return {};
+
+    const QString folded = TextNormalize::foldForMatch(trimmed);
+    struct Candidate
+    {
+        QString word;
+        QString dict;
+        int score = 0;
+    };
+    QHash<QString, Candidate> best;
+
+    const auto consider = [&](const QString &word, const QString &dictName, int dictWeight,
+                              const QString &matchPrefix) {
+        if (word.isEmpty())
+            return;
+        const QString foldedWord = TextNormalize::foldForMatch(word);
+        const QString foldedPrefix = TextNormalize::foldForMatch(matchPrefix);
+        if (foldedPrefix.isEmpty() || !foldedWord.startsWith(foldedPrefix))
+            return;
+        int score = dictWeight * 2;
+        if (word.compare(word, Qt::CaseSensitive) == 0) // no-op, keeps intent explicit
+            score += 0;
+        if (word == matchPrefix)
+            score += 120;
+        else if (word.startsWith(matchPrefix, Qt::CaseSensitive))
+            score += 80;
+        else if (word.startsWith(matchPrefix, Qt::CaseInsensitive))
+            score += 50;
+        else
+            score += 20;
+        score += qMax(0, 40 - word.size());
+        const QString key = foldedWord;
+        const auto existing = best.constFind(key);
+        if (existing == best.constEnd() || existing->score < score)
+            best.insert(key, Candidate{word, dictName, score});
+    };
+
+    // Direct prefix suggestions, plus stem-based ones for inflected English input
+    // ("apples" → suggestions for "apple").
+    QStringList prefixes{trimmed};
+    for (const QString &lemma : TextNormalize::englishLemmas(trimmed))
+        prefixes << lemma;
+    if (folded != trimmed.toLower())
+        prefixes << folded;
+
+    for (const QString &matchPrefix : prefixes) {
+        for (const auto &d : m_dicts) {
+            if (!d.enabled || !d.valid || !d.source || !visibleInGroup(d))
                 continue;
-            if (!out.contains(w, Qt::CaseInsensitive))
-                out.append(w);
-            if (out.size() >= max)
-                return out;
+            const int weight = dictionaryWeight(d.name, TextNormalize::isAsciiWord(matchPrefix));
+            for (const QString &w : d.source->suggestions(matchPrefix, max * 2))
+                consider(w, d.name, weight, matchPrefix);
+            if (best.size() >= max * 4)
+                break;
         }
+        if (!best.isEmpty() && matchPrefix == trimmed)
+            break; // the original spelling already produced candidates
+    }
+
+    QVector<Candidate> ranked;
+    ranked.reserve(best.size());
+    for (auto it = best.cbegin(); it != best.cend(); ++it)
+        ranked.append(it.value());
+    std::stable_sort(ranked.begin(), ranked.end(),
+                     [](const Candidate &a, const Candidate &b) {
+                         if (a.score != b.score)
+                             return a.score > b.score;
+                         if (a.word.size() != b.word.size())
+                             return a.word.size() < b.word.size();
+                         return a.word < b.word;
+                     });
+
+    QStringList out;
+    out.reserve(qMin(max, ranked.size()));
+    for (const Candidate &c : ranked) {
+        if (out.size() >= max)
+            break;
+        out.append(c.word);
     }
     return out;
 }

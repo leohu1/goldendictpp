@@ -151,6 +151,8 @@ public:
 
     // Engine surface
     QVector<ArticleSection> lookup(const QString &word, int maxPerDict = 4) const;
+    // Exact-match lookup (one spelling), used by lookup() for each query variant.
+    QVector<ArticleSection> lookupExact(const QString &word, int maxPerDict = 4) const;
     QStringList suggestions(const QString &prefix, int max = 6) const;
 
     // Whether at least one real dictionary is loaded.

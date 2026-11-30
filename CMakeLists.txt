@@ -25,6 +25,7 @@ qt_add_executable(goldendictpp WIN32
     src/bridge/historycontroller.h src/bridge/historycontroller.cpp
     src/bridge/favoritescontroller.h src/bridge/favoritescontroller.cpp
         src/core/dictlibrary.h         src/core/dictlibrary.cpp
+    src/core/textnormalize.cpp
     src/dict/dictsource.h          src/dict/formatregistry.h     src/dict/formatregistry.cpp
     src/dict/textutil.h            src/dict/textutil.cpp
     src/dict/stardict/stardict.h   src/dict/stardict/stardict.cpp
@@ -166,6 +167,13 @@ if(GDPP_WITH_GDCCORE)
                 "${GD_BUILD}/goldendict/eb.dll"
                 "$<TARGET_FILE_DIR:goldendictpp>"
         COMMENT "deploying gdcore runtime DLLs")
+
+    # OpenCC data files for Simplified <-> Traditional query variants.
+    add_custom_command(TARGET goldendictpp POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory
+                "${VCPKG_EXPORT}/installed/x64-windows/share/opencc"
+                "$<TARGET_FILE_DIR:goldendictpp>/opencc"
+        COMMENT "deploying OpenCC data")
 endif()
 
 # =====================================================================

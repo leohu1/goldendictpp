@@ -25,6 +25,7 @@
 #include <QWebEngineUrlScheme>
 #include "dict/gdcore/bres_scheme_handler.h"
 #endif
+#include "core/articlehtml.h"
 #include "core/dictlibrary.h"
 #include "dict/mdict/mdict.h"
 
@@ -159,6 +160,36 @@ int main(int argc, char *argv[])
                                                                   : history.exportToFile();
         fprintf(stdout, "EXPORT %s -> <%s>\n", qUtf8Printable(which), qUtf8Printable(path));
         fflush(stdout);
+    }
+
+    // AQUA_QUERY=<text> : run a dictionary lookup and report sections (test hook).
+    if (qEnvironmentVariableIsSet("AQUA_QUERY")) {
+        const QString q = qEnvironmentVariable("AQUA_QUERY");
+        const QVector<ArticleSection> sections = library.lookup(q);
+        fprintf(stdout, "QUERY <%s> sections=%d html=%d\n", qUtf8Printable(q),
+                int(sections.size()),
+                int(sections.isEmpty() ? 0 : sections.first().html.size()));
+        for (const ArticleSection &s : sections)
+            fprintf(stdout, "  dict=%s tag=%s audio=%s\n", qUtf8Printable(s.dictName),
+                    qUtf8Printable(s.tag), qUtf8Printable(s.audioUrl));
+        if (!sections.isEmpty() && sections.first().html.contains(QLatin1String("lookup-note"))) {
+            const int at = sections.first().html.indexOf(QLatin1String("已按"));
+            fprintf(stdout, "  NOTE %s\n",
+                    at >= 0 ? qUtf8Printable(sections.first().html.mid(at, 40))
+                            : "present");
+        }
+        fflush(stdout);
+        _exit(0);
+    }
+    // AQUA_SUGGEST=<prefix> : print ranked suggestions (test hook).
+    if (qEnvironmentVariableIsSet("AQUA_SUGGEST")) {
+        const QStringList list = library.suggestions(qEnvironmentVariable("AQUA_SUGGEST"), 8);
+        fprintf(stdout, "SUGGEST <%s> ->", qUtf8Printable(qEnvironmentVariable("AQUA_SUGGEST")));
+        for (const QString &w : list)
+            fprintf(stdout, " [%s]", qUtf8Printable(w));
+        fprintf(stdout, "\n");
+        fflush(stdout);
+        _exit(0);
     }
 
     // AQUA_HOTKEY="Ctrl+Alt+J" : set the global scan hotkey (test hook).

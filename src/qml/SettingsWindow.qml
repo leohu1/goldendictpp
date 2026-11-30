@@ -138,7 +138,6 @@ ApplicationWindow {
 
             Rectangle {
                 anchors.right: parent.right
-                anchors.rightMargin: Metrics.rowPaddingX
                 width: 1
                 height: parent.height
                 color: Theme.hairline

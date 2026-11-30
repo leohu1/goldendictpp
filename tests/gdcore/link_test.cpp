@@ -3,13 +3,13 @@
 #include <QString>
 #include "dict/mdx.hh"
 #include "dict/dictionary.hh"
-#include "initializing.hh"
+#include "initializing_stub.hh"
 
 int main(int argc, char **argv)
 {
     const std::string file = (argc > 1) ? argv[1]
         : "F:/DICT/CHN/事物异名录(厉荃).mdx";
-    Dictionary::Initializing init;
+    InitStub init;
     try {
         auto dicts = Mdx::makeDictionaries({file}, "E:/projects/goldendictpp/build-upstream/index", init);
         printf("dictionaries: %zu\n", dicts.size());

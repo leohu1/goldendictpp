@@ -135,3 +135,16 @@ target_link_libraries(gdcore PUBLIC Qt6::Core Qt6::Gui Qt6::Network ZLIB::ZLIB)
 或更稳：测试 cpp 不含 `initializing.hh`，改为自写 5 行的
 `Dictionary::Initializing` 空实现桩（该类仅是回调接口）。
 后者零依赖、一编即过。
+
+## 13. 关键结论：obj 打包路线不可行，改为在上游 CMake 内建 gdcore 目标
+
+链接测试逐轮补符号，暴露了真实依赖闭包：
+`dict/*` → `common/*` → `LangCoder`/`Language`/`config` → `audiolink`/`ftshelpers`/`tiff`/`moc` → …，
+最终等价于"整个 goldendict 可执行文件除 main.cc 外的全部对象"（139 个 obj）。
+
+因此：
+1. **放弃 lib.exe 打包**（手工维护符号闭包不可持续）。
+2. 正确做法：在 `third_party/goldendict-ng/CMakeLists.txt` 内新增
+   `add_library(gdcore STATIC <与 goldendict 相同源文件列表>)`，复用上游的 AUTOMOC/AUTOUIC/依赖，
+   再让主项目 `add_subdirectory` 引入；或直接将上游作为 submodule 且用其 `goldendictlib` 目标。
+3. 已确认上游整包可构建（233/233），说明依赖与工具链问题已经全部解决，剩下的纯是 CMake 目标组织问题。

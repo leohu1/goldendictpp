@@ -15,6 +15,9 @@
 #include <algorithm>
 #include "articlehtml.h"
 #include "dict/formatregistry.h"
+#ifdef GDPP_WITH_GDCCORE
+#include "dict/gdcore/gdcore_source.h"
+#endif
 
 namespace {
 
@@ -22,22 +25,43 @@ const char *const kColorCycle[] = {"accent", "green", "orange", "purple", "red"}
 
 // MDict 词典把图片/样式放进 .mdd；这里把文章里引用到的资源内联成 data URI，
 // WebEngine 无需自定义 scheme 即可显示（体积小、实现简单）。
+QString sniffMime(const QByteArray &data)
+{
+    if (data.size() >= 8 && data.startsWith("\x89PNG"))
+        return QStringLiteral("image/png");
+    if (data.size() >= 3 && data.startsWith("\xFF\xD8\xFF"))
+        return QStringLiteral("image/jpeg");
+    if (data.startsWith("GIF8"))
+        return QStringLiteral("image/gif");
+    if (data.size() >= 12 && data.startsWith("RIFF") && data.mid(8, 4) == "WEBP")
+        return QStringLiteral("image/webp");
+    if (data.startsWith("RIFF"))
+        return QStringLiteral("audio/wav");
+    if (data.startsWith("ID3") || (data.size() > 2 && quint8(data[0]) == 0xFF && (quint8(data[1]) & 0xE0) == 0xE0))
+        return QStringLiteral("audio/mpeg");
+    if (data.startsWith("OggS"))
+        return QStringLiteral("audio/ogg");
+    if (data.size() > 5 && (data.startsWith("<?xml") || data.startsWith("<svg")))
+        return QStringLiteral("image/svg+xml");
+    return QStringLiteral("application/octet-stream");
+}
+
+// MDict dictionaries keep pictures/audio in the .mdd; references may be relative
+// paths, MDD names without an extension, or bres:// URLs. Inline what we can
+// fetch as data URIs so WebEngine renders it without extra scheme plumbing.
 QString inlineArticleResources(const QString &html, const DictSource *source)
 {
     if (!source)
         return html;
     static const QRegularExpression re(
         QStringLiteral("(src|href)\\s*=\\s*([\"'])([^\"']+)\\2"));
-    static const QHash<QString, QString> mime = {
-        {QStringLiteral("png"), QStringLiteral("image/png")},
-        {QStringLiteral("jpg"), QStringLiteral("image/jpeg")},
-        {QStringLiteral("jpeg"), QStringLiteral("image/jpeg")},
-        {QStringLiteral("gif"), QStringLiteral("image/gif")},
-        {QStringLiteral("webp"), QStringLiteral("image/webp")},
-        {QStringLiteral("bmp"), QStringLiteral("image/bmp")},
-        {QStringLiteral("svg"), QStringLiteral("image/svg+xml")},
-        {QStringLiteral("css"), QStringLiteral("text/css")},
-    };
+    static const QStringList exts = {QStringLiteral(""), QStringLiteral(".png"),
+                                     QStringLiteral(".jpg"), QStringLiteral(".jpeg"),
+                                     QStringLiteral(".gif"), QStringLiteral(".webp"),
+                                     QStringLiteral(".svg"), QStringLiteral(".bmp"),
+                                     QStringLiteral(".ico"), QStringLiteral(".tif"),
+                                     QStringLiteral(".tiff"), QStringLiteral(".mp3"),
+                                     QStringLiteral(".wav"), QStringLiteral(".ogg")};
 
     QString out;
     qsizetype last = 0;
@@ -45,19 +69,61 @@ QString inlineArticleResources(const QString &html, const DictSource *source)
     while (it.hasNext()) {
         const auto m = it.next();
         const QString url = m.captured(3);
-        if (url.isEmpty() || url.contains(QLatin1String("://")) || url.startsWith(QLatin1String("data:"))
-            || url.startsWith(QLatin1String("entry:")) || url.startsWith(QLatin1String("sound:"))
-            || url.startsWith(QLatin1String("#")) || url.startsWith(QLatin1String("mailto:"))) {
+        if (url.isEmpty() || url.startsWith(QLatin1String("data:"))
+            || url.startsWith(QLatin1String("entry:")) || url.startsWith(QLatin1String("gdlookup:"))
+            || url.startsWith(QLatin1String("sound:")) || url.startsWith(QLatin1String("snd:"))
+            || url.startsWith(QLatin1String("mailto:")) || url.startsWith(QLatin1Char('#'))) {
             continue;
         }
-        const QString suffix = QFileInfo(url).suffix().toLower();
-        if (!mime.contains(suffix))
+        // bres:// / gdau:// carry the owning dictionary id; fetch the bytes here
+        // and inline them. (Chromium refuses custom-scheme sub-resources when the
+        // document origin is file://, which is how loadHtml() renders us.)
+        QByteArray data;
+        if (url.startsWith(QLatin1String("bres://")) || url.startsWith(QLatin1String("gdau://"))
+            || url.startsWith(QLatin1String("gico://"))) {
+
+#ifdef GDPP_WITH_GDCCORE
+            const int sep = url.indexOf(QLatin1String("://"));
+            const QString rest = url.mid(sep + 3);
+            const int slash = rest.indexOf(QLatin1Char('/'));
+            const QString dictId = slash > 0 ? rest.left(slash) : rest;
+            QString path = slash > 0 ? rest.mid(slash + 1) : QString();
+            path = QUrl::fromPercentEncoding(path.toUtf8());
+            QString mime;
+            data = gdcoreResource(dictId, path, &mime);
+            if (data.isEmpty() && !path.startsWith(QLatin1Char('/')))
+                data = gdcoreResource(dictId, QLatin1Char('/') + path, &mime);
+            if (!data.isEmpty()) {
+                const QString uri = QStringLiteral("data:%1;base64,%2")
+                                        .arg(mime.isEmpty() ? sniffMime(data) : mime,
+                                             QString::fromLatin1(data.toBase64()));
+                out += html.mid(last, m.capturedStart(3) - last) + uri;
+                last = m.capturedEnd(3);
+            }
+#endif
             continue;
-        const QByteArray data = source->resource(url);
+        }
+        if (url.contains(QLatin1String("://")))
+            continue;
+        QString name = url;
+        if (!name.isEmpty() && !name.contains(QLatin1Char('.'))) {
+            // Extension-less MDD key: try the usual container extensions.
+            for (const QString &ext : exts) {
+                if (ext.isEmpty())
+                    continue;
+                data = source->resource(name + ext);
+                if (!data.isEmpty())
+                    break;
+            }
+        }
+        if (data.isEmpty())
+            data = source->resource(url);
+        if (data.isEmpty() && !url.startsWith(QLatin1Char('/')))
+            data = source->resource(QLatin1Char('/') + url);
         if (data.isEmpty())
             continue;
         const QString uri = QStringLiteral("data:%1;base64,%2")
-                                .arg(mime.value(suffix), QString::fromLatin1(data.toBase64()));
+                                .arg(sniffMime(data), QString::fromLatin1(data.toBase64()));
         out += html.mid(last, m.capturedStart(3) - last) + uri;
         last = m.capturedEnd(3);
     }
@@ -66,7 +132,6 @@ QString inlineArticleResources(const QString &html, const DictSource *source)
     out += html.mid(last);
     return out;
 }
-
 QString colorForIndex(int index)
 {
     return QString::fromLatin1(kColorCycle[index % 5]);
@@ -609,4 +674,74 @@ QVariantList DictLibrary::fullTextSearch(const QString &query, int maxPerDict)
         grouped.append(entry);
     }
     return grouped;
+}
+QVariantMap DictLibrary::mddStats(const QString &word, int maxSamples)
+{
+    QVariantMap result;
+    int refs = 0, relative = 0, resolved = 0, bresTotal = 0, bresResolved = 0;
+    QHash<QString, int> byScheme;
+    QStringList misses;
+
+    for (const auto &d : m_dicts) {
+        if (!d.enabled || !d.valid || !d.source)
+            continue;
+        for (const auto &hit : d.source->lookup(word, 100)) {
+            static const QRegularExpression re(
+                QStringLiteral("(?:src|href)\\s*=\\s*[\"']([^\"']+)[\"']"));
+            auto it = re.globalMatch(hit.second);
+            while (it.hasNext()) {
+                const QString url = it.next().captured(1).trimmed();
+                if (url.isEmpty() || url.startsWith(QLatin1Char('#')))
+                    continue;
+                ++refs;
+                const int sep = url.indexOf(QLatin1String("://"));
+                if (sep > 0) {
+                    const QString scheme = url.left(sep).toLower();
+                    ++byScheme[scheme];
+                    if (scheme == QLatin1String("bres")) {
+                        const QString rest = url.mid(sep + 3);
+                        const int slash = rest.indexOf(QLatin1Char('/'));
+                        const QString dictId = slash > 0 ? rest.left(slash) : rest;
+                        const QString path = slash > 0 ? rest.mid(slash + 1) : QString();
+                        QString mime;
+                        QByteArray data = gdcoreResource(dictId, path, &mime);
+                        if (data.isEmpty() && !path.startsWith(QLatin1Char('/')))
+                            data = gdcoreResource(dictId, QLatin1Char('/') + path, &mime);
+                        ++bresTotal;
+                        if (!data.isEmpty()) {
+                            ++bresResolved;
+                        } else if (misses.size() < maxSamples) {
+                            misses << QStringLiteral("%1 | bres:%2 | %3").arg(d.name, path, mime);
+                        }
+                    }
+                    continue;
+                }
+                if (url.contains(QLatin1Char(':'))) {
+                    ++byScheme[QStringLiteral("other")];
+                    continue;
+                }
+                ++relative;
+                bool ok = !d.source->resource(url).isEmpty();
+                if (!ok && !url.startsWith(QLatin1Char('/')))
+                    ok = !d.source->resource(QLatin1Char('/') + url).isEmpty();
+                if (ok) {
+                    ++resolved;
+                } else if (misses.size() < maxSamples) {
+                    misses << QStringLiteral("%1 | %2").arg(d.name, url);
+                }
+            }
+        }
+    }
+
+    result.insert(QStringLiteral("refs"), refs);
+    result.insert(QStringLiteral("relative"), relative);
+    result.insert(QStringLiteral("resolved"), resolved);
+    result.insert(QStringLiteral("bresTotal"), bresTotal);
+    result.insert(QStringLiteral("bresResolved"), bresResolved);
+    QVariantMap schemes;
+    for (auto it = byScheme.cbegin(); it != byScheme.cend(); ++it)
+        schemes.insert(it.key(), it.value());
+    result.insert(QStringLiteral("schemes"), schemes);
+    result.insert(QStringLiteral("misses"), misses);
+    return result;
 }

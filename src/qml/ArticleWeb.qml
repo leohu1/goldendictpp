@@ -48,6 +48,14 @@ WebEngineView {
             Qt.openUrlExternally(request.url);
             return;
         }
+        if (url.startsWith("gdlookup://")) {
+            request.action = WebEngineView.IgnoreRequest;
+            const raw = url.substring(11);
+            const word = decodeURIComponent(raw.split("#")[0]).trim();
+            if (word.length > 0)
+                lookup.submitWord(word);
+            return;
+        }
         if (url.startsWith("entry://") || url.startsWith("mdict://")) {
             request.action = WebEngineView.IgnoreRequest;
             const raw = url.substring(url.indexOf("://") + 3);

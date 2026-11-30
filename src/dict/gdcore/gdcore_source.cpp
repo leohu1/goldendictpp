@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QSemaphore>
 #include <QEventLoop>
 #include <QFileInfo>
 #include <QHash>
@@ -233,14 +234,22 @@ public:
     {
         if (!m_dict)
             return {};
-        auto req = m_dict->getResource(name.toStdString());
-        if (!req)
+        try {
+            auto req = m_dict->getResource(name.toStdString());
+            if (!req)
+                return {};
+            waitFor(req.get());
+            // getFullData() throws when the resource does not exist; probe the
+            // size first and copy through getDataSlice instead.
+            const qint64 size = req->dataSize();
+            if (size <= 0)
+                return {};
+            QByteArray out(int(size), Qt::Uninitialized);
+            req->getDataSlice(0, size_t(size), out.data());
+            return out;
+        } catch (const std::exception &) {
             return {};
-        waitFor(req.get());
-        const auto &raw = req->getFullData();
-        if (raw.empty())
-            return {};
-        return QByteArray(raw.data(), int(raw.size()));
+        }
     }
 
 private:
@@ -293,13 +302,10 @@ private:
     void reopen()
     {
         const auto files = m_dict->getDictionaryFilenames();
-        fprintf(stderr, "[gdcore] reopen files=%zu first=%s\n", files.size(),
-                files.empty() ? "" : files.front().c_str());
         if (files.empty())
             return;
         try {
             auto fresh = makeGdcoreSources({files.front()}, m_indicesDir);
-            fprintf(stderr, "[gdcore] reopen fresh=%zu\n", fresh.size());
             if (fresh.empty())
                 return;
             auto *other = dynamic_cast<GdcoreSource *>(fresh.front().get());
@@ -391,13 +397,20 @@ QByteArray gdcoreResource(const QString &dictId, const QString &name, QString *m
     const auto it = registry().constFind(dictId);
     if (it == registry().constEnd())
         return {};
-    auto req = it.value()->getResource(name.toStdString());
-    if (!req)
+    try {
+        auto req = it.value()->getResource(name.toStdString());
+        if (!req)
+            return {};
+        waitFor(req.get());
+        const qint64 size = req->dataSize();
+        if (size <= 0)
+            return {};
+        QByteArray out(int(size), Qt::Uninitialized);
+        req->getDataSlice(0, size_t(size), out.data());
+        if (mime)
+            *mime = mimeForName(name);
+        return out;
+    } catch (const std::exception &) {
         return {};
-    const auto &raw = req->getFullData();
-    if (raw.empty())
-        return {};
-    if (mime)
-        *mime = mimeForName(name);
-    return QByteArray(raw.data(), int(raw.size()));
+    }
 }

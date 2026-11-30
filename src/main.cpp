@@ -119,19 +119,12 @@ int main(int argc, char *argv[])
     if (smoke || qEnvironmentVariableIsSet("AQUA_LOG"))
         qInstallMessageHandler(fileMessageHandler);
 
+    // QtWebEngineQuick::initialize() must run before QApplication is created.
+    // MDD resources are inlined as data: URIs while page HTML is built (see
+    // DictLibrary), so no custom bres:// scheme is registered here: Chromium
+    // blocks custom-scheme sub-resources for file:// documents, which is how
+    // loadHtml() renders the article.
 #ifdef GDPP_WITH_WEBENGINE
-#ifdef GDPP_WITH_GDCCORE
-    // Articles reference bres://<dictId>/... for MDD pictures, styles and scripts.
-    {
-        QWebEngineUrlScheme bres(QByteArrayLiteral("bres"));
-        bres.setSyntax(QWebEngineUrlScheme::Syntax::HostAndPort);
-        bres.setDefaultPort(0);
-        bres.setFlags(QWebEngineUrlScheme::SecureScheme
-                      | QWebEngineUrlScheme::LocalAccessAllowed
-                      | QWebEngineUrlScheme::ContentSecurityPolicyIgnored);
-        QWebEngineUrlScheme::registerScheme(bres);
-    }
-#endif
     QtWebEngineQuick::initialize();
 #endif
 
@@ -188,6 +181,29 @@ int main(int argc, char *argv[])
         _exit(0);
     }
 
+    // AQUA_MDD_PROBE=<word> : report MDD resource statistics for that word, then exit.
+    if (qEnvironmentVariableIsSet("AQUA_MDD_PROBE")) {
+        const QVariantMap stats =
+            library.mddStats(qEnvironmentVariable("AQUA_MDD_PROBE"), 15);
+        fprintf(stdout, "MDD refs=%d relative=%d resolved=%d\n",
+                stats.value(QStringLiteral("refs")).toInt(),
+                stats.value(QStringLiteral("relative")).toInt(),
+                stats.value(QStringLiteral("resolved")).toInt());
+        const QVariantMap schemes = stats.value(QStringLiteral("schemes")).toMap();
+        fprintf(stdout, "MDD bres=%d/%d\n",
+                stats.value(QStringLiteral("bresResolved")).toInt(),
+                stats.value(QStringLiteral("bresTotal")).toInt());
+        fprintf(stdout, "MDD schemes:");
+        for (auto it = schemes.cbegin(); it != schemes.cend(); ++it)
+            fprintf(stdout, " %s=%d", qUtf8Printable(it.key()), it.value().toInt());
+        fprintf(stdout, "\n");
+        const QStringList misses = stats.value(QStringLiteral("misses")).toStringList();
+        for (const QString &m : misses)
+            fprintf(stdout, "MDD miss: %s\n", qUtf8Printable(m));
+        fflush(stdout);
+        _exit(0);
+    }
+
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("Theme"), &theme);
     engine.rootContext()->setContextProperty(QStringLiteral("aqua"), &meta);
@@ -213,11 +229,6 @@ int main(int argc, char *argv[])
         return 2;
 
     meta.registerGlobalHotkey();
-
-#ifdef GDPP_WITH_GDCCORE
-    if (auto *profile = QQuickWebEngineProfile::defaultProfile())
-        profile->installUrlSchemeHandler("bres", new BresSchemeHandler(profile));
-#endif
 
     // AQUA_MODE=0|1|2 : start in 词库/全文/翻译 mode (smoke tests).
     if (qEnvironmentVariableIsSet("AQUA_MODE"))

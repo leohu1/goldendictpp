@@ -1,6 +1,7 @@
 #include "bres_scheme_handler.h"
 
 #include <QBuffer>
+#include <cstdio>
 #include <QUrl>
 #include <QWebEngineUrlRequestJob>
 

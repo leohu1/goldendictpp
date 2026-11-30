@@ -84,6 +84,10 @@ public:
     Q_INVOKABLE QVariantList fullTextSearch(const QString &query, int maxPerDict = 100);
     // Headwords of one dictionary (used by the results page grouping).
     Q_INVOKABLE QStringList fullTextForDictionary(int row, const QString &query, int max = 100) const;
+
+    // Diagnostics: how many resource references do the articles of `word` carry,
+    // and how many of them resolve through MDD? Used by AQUA_MDD_PROBE.
+    Q_INVOKABLE QVariantMap mddStats(const QString &word, int maxSamples = 12);
     Q_INVOKABLE QString dictionaryPathInFolder(const QString &folder) const;
     Q_INVOKABLE QVariantList items(const QString &filter) const;
     Q_INVOKABLE QString defaultFolder() const;

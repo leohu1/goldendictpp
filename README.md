@@ -49,7 +49,17 @@ src/qml/     Main（无边框三栏 + 玻璃 chrome）· ArticleWeb（QtWebEngin
 | ABBYY Lingvo DSL | `.dsl` | ✅ | UTF-16LE/UTF-8、[b]/[i]/[c]/[[link]] 标签转 HTML |
 | XDXF | `.xdxf` | ✅ | XML、内联标签转 HTML |
 | dictd | `.index` + `.dict[.gz]` | ✅ | 纯文本索引 + 数据块 |
-| EPWING / ZIM / Babylon BGL / MDX 3.0 / LZO 压缩 | — | ⬜ | 待实现 |
+| EPWING / ZIM / Babylon BGL / MDX 3.0 / LZO | — | 🟡 | 上游引擎（gdcore）已支持，接线中 |
+
+**可选：接入 goldendict-ng 引擎（gdcore）**
+
+`-DGDPP_WITH_GDCCORE=ON` 时，MDX 交给上游引擎解析，内置解析器保留为回退路径。上游引擎额外带来：
+
+- **MDD 资源**（图片/发音/CSS/脚本）——通过自定义 `bres://` scheme 提供给 WebEngine
+- LZO 压缩、MDX 3.0、后续可扩展 EPWING/BGL/ZIM
+- 实测 F:\DICT：**75 本词典 / 2472 万词条 / 0 错误**（内置解析器为 41 本 / 29.7 万词条）
+
+构建步骤见 [docs/gdcore-plan.md](docs/gdcore-plan.md)：先编 `goldendict-ng` 产出 `build-upstream/gdcore.lib`，再以该选项配置本项目。
 
 新增格式只需：`src/dict/<id>/` 实现 `DictSource` → 在 `formatregistry.cpp` 的 `all()` 与 `open()` 注册，UI 与词典库无需改动。
 ## 设置与词典管理
@@ -61,7 +71,7 @@ src/qml/     Main（无边框三栏 + 玻璃 chrome）· ArticleWeb（QtWebEngin
 | 外观 | 主题（跟随系统/浅色/深色）、强调色预览（读取系统强调色，低饱和度自动回退 Apple 蓝）、毛玻璃开关、侧栏宽度 |
 | 词典库 | 文件夹增删（FolderDialog 添加 / 打开资源管理器 / 移除）、词典搜索、逐本启停、「全部启用/停用」、词条数/体积/路径、加载失败原因、上次扫描时间 |
 | 取词 | 取词弹窗开关、自动隐藏、打开测试弹窗 |
-| 快捷键 | 当前支持的快捷键清单 |
+| 快捷键 | 全局取词热键 **Ctrl+Alt+Q**（读剪贴板）、目录与导航快捷键清单 |
 | 关于 | 版本、Qt 版本、词典统计、数据目录 |
 
 词典管理的能力边界（`DictLibrary`）：递归扫描 `*.ifo`、启停状态与文件夹持久化（QSettings）、单本重新加载、按文件夹统计、`Q_INVOKABLE items(filter)` 供搜索列表使用；加载失败的词典会保留错误信息并在设置页标红展示，不会拖垮其他词典。
@@ -71,7 +81,7 @@ src/qml/     Main（无边框三栏 + 玻璃 chrome）· ArticleWeb（QtWebEngin
 
 ## 构建与部署（Windows / MSVC / Ninja）
 
-Qt 6.9.3 模块：qtbase、qtdeclarative、qtshadertools、qtimageformats、qtwebengine、qtwebchannel、qtpositioning、qtsvg；另需 VS2026、CMake ≥3.22、Ninja。
+Qt 6.9.3 模块：qtbase、qtdeclarative、qtshadertools、qtimageformats、qtwebengine、qtwebchannel、qtpositioning、qtsvg；启用 gdcore 时还需 **qt5compat、qtmultimedia**（上游依赖）。另需 VS2026、CMake ≥3.22、Ninja。
 
 ```powershell
 python .tools/aqt.py install-qt windows desktop 6.9.3 win64_msvc2022_64 -O D:\env\Qt6 ^

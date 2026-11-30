@@ -202,3 +202,15 @@ target_link_libraries(gdcore PUBLIC Qt6::Core Qt6::Gui Qt6::Network ZLIB::ZLIB)
 - 原计划"引入 gdcore 静态库"已证明需用上游构建系统产出（obj 打包不可行），并已完成 66.5MB 库 + 加载验证。
 - 原计划"QtWebEngine 渲染 gdlookup://"目前用自研 HTML 管线；接入 gdcore 后可切换为上游 `ArticleMaker` 输出（保留现有 CSS 注入）。
 - 原 M3/M4/M5 的缺口不变，但 MDD/EPWING 等格式能力可由 gdcore 一次性覆盖，自研解析器降级为回退路径。
+
+## 17. 第 30 轮进展（P0/P1/P2 连续交付）
+
+| 事项 | 状态 | 证据 |
+|---|---|---|
+| P0 适配层取词 | ✅ | `天`→3 命中、`花`→3 命中（antialias 崩溃根因=GlobalBroadcaster 配置未初始化） |
+| P1 主程序接入 | ✅ | `-DGDPP_WITH_GDCCORE=ON`；F:\DICT 75 本 / 2472 万词条 / 0 错误 |
+| P1 MDD 资源 | ✅ | `bres://` scheme + data URI 内联；牛津高阶样式/发音图标正常 |
+| P1 历史导航+持久化 | ✅ | back/forward 栈、Alt+←/→、settings.ini 持久化（实测 apple→book→back） |
+| P2 全局热键 | ✅ | Ctrl+Alt+Q（Ctrl+Alt+D 被系统占用），实测剪贴板词进入查询 |
+| P2 全文搜索/翻译 | ⬜ | 上游 xapian 可复用，待接线 |
+| P3 EPWING/BGL/ZIM | ⬜ | 上游已支持（eb 子模块已编入），待格式工厂对接 |

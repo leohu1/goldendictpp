@@ -1585,6 +1585,15 @@ bool DictLibrary::playPcmViaSink(const QByteArray &data)
     input.open(QIODevice::ReadOnly);
 
     QAudioDecoder decoder;
+    // Decode straight into the endpoint's preferred format: handing the sink a
+    // format it does not support produces silence even though the sink reports
+    // Idle/no-error.
+    {
+        QAudioFormat target = device.preferredFormat();
+        if (!device.isFormatSupported(target))
+            target = device.preferredFormat();
+        decoder.setAudioFormat(target);
+    }
     decoder.setSourceDevice(&input);
 
     QByteArray pcm;
@@ -1613,8 +1622,10 @@ bool DictLibrary::playPcmViaSink(const QByteArray &data)
     loop.exec();
     decoder.stop();
 
-    if (failed || pcm.isEmpty() || !format.isValid())
+    if (failed || pcm.isEmpty() || !format.isValid()) {
+        emit audioPlaybackFailed(QStringLiteral("解码失败（输出设备：%1）").arg(device.description()));
         return false;
+    }
 
     // Peak amplitude tells us whether the clip actually contains sound.
     double peak = 0.0;
@@ -1664,6 +1675,14 @@ bool DictLibrary::playPcmViaSink(const QByteArray &data)
         fflush(stderr);
     }
     sink.stop();
+    if (sink.error() != QAudio::NoError) {
+        emit audioPlaybackFailed(QStringLiteral("音频设备错误 %1（%2）")
+                                     .arg(int(sink.error()))
+                                     .arg(device.description()));
+    } else if (peak >= 0.0 && peak < 0.02) {
+        emit audioPlaybackFailed(QStringLiteral("该词条音频接近静音（峰值 %1）")
+                                     .arg(peak, 0, 'f', 3));
+    }
     return true;
 }
 

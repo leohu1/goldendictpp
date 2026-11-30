@@ -86,6 +86,9 @@ ApplicationWindow {
         function onAudioVolumeWarning(message) {
             root.toast(message);
         }
+        function onAudioPlaybackFailed(message) {
+            root.toast(message);
+        }
     }
     Connections {
         target: aqua

@@ -151,6 +151,15 @@ int main(int argc, char *argv[])
         library.addFolder(qEnvironmentVariable("AQUA_TEST_ADD_FOLDER"));
     }
 
+    // AQUA_DICTBAR="collapsed,expanded" : set dictionary-bar heights (test hook).
+    if (qEnvironmentVariableIsSet("AQUA_DICTBAR")) {
+        const QStringList parts = qEnvironmentVariable("AQUA_DICTBAR").split(QLatin1Char(','));
+        if (parts.size() == 2) {
+            meta.setDictBarCollapsedHeight(parts.at(0).toInt());
+            meta.setDictBarExpandedHeight(parts.at(1).toInt());
+        }
+    }
+
     // AQUA_MAKE_GROUP="名称:路径1|路径2" : create/populate a group (test hook).
     if (qEnvironmentVariableIsSet("AQUA_MAKE_GROUP")) {
         const QString spec = qEnvironmentVariable("AQUA_MAKE_GROUP");

@@ -59,13 +59,15 @@ private:
 
 AquaApp::AquaApp(QObject *parent)
     : QObject(parent)
-    , m_settings(QStringLiteral("GoldenDictPP"), QStringLiteral("Aqua"))
+    , m_settings(aquaSettingsPath(), QSettings::IniFormat)
 {
     m_scanPopupEnabled =
         m_settings.value(QStringLiteral("scan/enabled"), false).toBool();
     m_scanPopupAutoHide =
         m_settings.value(QStringLiteral("scan/autoHide"), true).toBool();
 
+    m_dictBarCollapsed = m_settings.value(QStringLiteral("ui/dictBarCollapsed"), 48).toInt();
+    m_dictBarExpanded = m_settings.value(QStringLiteral("ui/dictBarExpanded"), 96).toInt();
     if (auto *clip = QGuiApplication::clipboard())
         connect(clip, &QClipboard::dataChanged, this, &AquaApp::onClipboardChanged);
 }
@@ -187,4 +189,25 @@ QString AquaApp::autoClickLink() const
     // Test hook: after an article loads, the QML view clicks the first matching
     // link so link navigation can be verified headlessly.
     return qEnvironmentVariable("AQUA_CLICK_LINK");
+}
+void AquaApp::setDictBarCollapsedHeight(int value)
+{
+    const int bounded = qBound(36, value, 220);
+    if (m_dictBarCollapsed == bounded)
+        return;
+    m_dictBarCollapsed = bounded;
+    m_settings.setValue(QStringLiteral("ui/dictBarCollapsed"), m_dictBarCollapsed);
+    m_settings.sync();
+    emit dictBarHeightChanged();
+}
+
+void AquaApp::setDictBarExpandedHeight(int value)
+{
+    const int bounded = qBound(60, value, 420);
+    if (m_dictBarExpanded == bounded)
+        return;
+    m_dictBarExpanded = bounded;
+    m_settings.setValue(QStringLiteral("ui/dictBarExpanded"), m_dictBarExpanded);
+    m_settings.sync();
+    emit dictBarHeightChanged();
 }

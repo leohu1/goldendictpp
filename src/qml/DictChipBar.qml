@@ -7,14 +7,73 @@ GlassBar {
     id: bar
 
     property bool expanded: false
+    // Persisted via AquaApp so the height survives restarts.
+    property int collapsedHeight: aqua.dictBarCollapsedHeight
+    property int expandedHeight: aqua.dictBarExpandedHeight
+    property bool resizing: resizeHandle.pressed
+    property bool chipDragging: false
+    // Height being dragged right now (not persisted until release, so the INI is
+    // not rewritten on every mouse move).
+    property int liveHeight: -1
 
     tint: Theme.toolbar
     hairlineTop: true
-    implicitHeight: expanded ? 78 : 44
+    implicitHeight: liveHeight > 0 ? liveHeight : (expanded ? expandedHeight : collapsedHeight)
     clip: true
 
+    // Freeze the blurred backdrop while the bar geometry or chips move.
+    suspendLive: resizing || chipDragging
+
     Behavior on implicitHeight {
+        enabled: !bar.resizing && !bar.chipDragging
         NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+    }
+
+    // ---- drag the top edge to resize the bar ----
+    MouseArea {
+        id: resizeHandle
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: 7
+        hoverEnabled: true
+        cursorShape: Qt.SizeVer
+        preventStealing: true
+
+        property real startY: 0
+        property int startHeight: 0
+
+        // Grab affordance: a subtle bar-shaped hint on hover.
+        Rectangle {
+            width: 44
+            height: 3
+            radius: 1.5
+            color: resizeHandle.containsMouse ? Theme.label3 : Qt.rgba(0.5, 0.5, 0.5, 0.25)
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.verticalCenter: parent.verticalCenter
+        }
+
+        onPressed: function (mouse) {
+            startY = mapToItem(null, mouse.x, mouse.y).y;
+            startHeight = bar.expanded ? bar.expandedHeight : bar.collapsedHeight;
+        }
+        onPositionChanged: function (mouse) {
+            if (!resizeHandle.pressed)
+                return;
+            const dy = startY - mapToItem(null, mouse.x, mouse.y).y;
+            const raw = Math.round(startHeight + dy);
+            bar.liveHeight = bar.expanded ? Math.max(60, Math.min(420, raw))
+                                          : Math.max(36, Math.min(220, raw));
+        }
+        onReleased: {
+            if (bar.liveHeight > 0) {
+                if (bar.expanded)
+                    aqua.dictBarExpandedHeight = bar.liveHeight;
+                else
+                    aqua.dictBarCollapsedHeight = bar.liveHeight;
+            }
+            bar.liveHeight = -1;
+        }
     }
 
     Text {
@@ -75,6 +134,7 @@ GlassBar {
 
                     onActiveChanged: {
                         draggedIndex = active ? chipHost.index : -1;
+                        bar.chipDragging = active;
                     }
                     onCentroidChanged: {
                         if (!active || draggedIndex < 0)

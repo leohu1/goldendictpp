@@ -18,6 +18,10 @@ class AquaApp : public QObject
     Q_PROPERTY(bool scanPopupEnabled READ scanPopupEnabled WRITE setScanPopupEnabled NOTIFY
                    scanPopupEnabledChanged)
     Q_PROPERTY(QString autoClickLink READ autoClickLink CONSTANT)
+    Q_PROPERTY(int dictBarCollapsedHeight READ dictBarCollapsedHeight WRITE setDictBarCollapsedHeight
+               NOTIFY dictBarHeightChanged)
+    Q_PROPERTY(int dictBarExpandedHeight READ dictBarExpandedHeight WRITE setDictBarExpandedHeight
+               NOTIFY dictBarHeightChanged)
     Q_PROPERTY(bool scanPopupAutoHide READ scanPopupAutoHide WRITE setScanPopupAutoHide NOTIFY
                    scanPopupAutoHideChanged)
 
@@ -31,6 +35,10 @@ public:
     void setGroupName(const QString &name);
 
     QString autoClickLink() const;
+    int dictBarCollapsedHeight() const { return m_dictBarCollapsed; }
+    void setDictBarCollapsedHeight(int value);
+    int dictBarExpandedHeight() const { return m_dictBarExpanded; }
+    void setDictBarExpandedHeight(int value);
     bool scanPopupEnabled() const { return m_scanPopupEnabled; }
     void setScanPopupEnabled(bool value);
     bool scanPopupAutoHide() const { return m_scanPopupAutoHide; }
@@ -54,6 +62,7 @@ public:
                                                const QString &baseWord = QString()) const;
 
 signals:
+    void dictBarHeightChanged();
     void groupNameChanged();
     // Emitted when the global hotkey fires; QML opens the scan popup with it.
     void globalHotkeyTriggered(const QString &clipboardWord);
@@ -63,6 +72,8 @@ signals:
     void scanPopupRequested(const QString &word);
 
 private:
+    int m_dictBarCollapsed = 48;
+    int m_dictBarExpanded = 96;
     void onClipboardChanged();
 
     QSettings m_settings{aquaSettingsPath(), QSettings::IniFormat};

@@ -31,7 +31,7 @@ ApplicationWindow {
     Component.onCompleted: {
         // Reserve room for the floating glass chrome (toolbar + breadcrumb).
         lookup.topInset = root.toolbarH + root.crumbH + 20;
-        lookup.bottomInset = 60;
+        lookup.bottomInset = dictBar.height + 16;
         aqua.applyNativeChrome(root, Theme.dark);
     }
 
@@ -668,6 +668,23 @@ ApplicationWindow {
                     cursorShape: Qt.PointingHandCursor
                 }
             }
+        }
+    }
+
+    // Swallow pointer events over the article while the dictionary bar is being
+    // resized or its chips reordered: otherwise WebEngine starts a text selection
+    // (popping its floating selection toolbar) and the bar flickers.
+    Item {
+        id: dragShield
+        anchors.fill: contentRoot
+        visible: dictBar.resizing || dictBar.chipDragging
+        enabled: visible
+        z: 50
+
+        MouseArea {
+            anchors.fill: parent
+            preventStealing: true
+            hoverEnabled: true
         }
     }
 

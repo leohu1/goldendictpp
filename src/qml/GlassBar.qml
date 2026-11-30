@@ -14,6 +14,10 @@ Item {
     property real blurAmount: 0.62
     property bool materials: Theme.materials
     property bool hairlineTop: false
+    // Freeze the backdrop snapshot while the bar is being resized or its content
+    // is being dragged: refreshing a live ShaderEffectSource every frame made the
+    // clipped bar flicker.
+    property bool suspendLive: false
 
     clip: true
 
@@ -29,7 +33,7 @@ Item {
         id: snapshot
         anchors.fill: parent
         visible: false
-        live: bar.materials
+        live: bar.materials && !bar.suspendLive
         sourceItem: bar.source
         sourceRect: {
             if (!bar.materials || bar.source === null || !bar.window)

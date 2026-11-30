@@ -1,0 +1,109 @@
+#pragma once
+
+#include <QAbstractListModel>
+#include <QDateTime>
+#include <QObject>
+#include <QSettings>
+#include <QStringList>
+#include "bridge/settingspath.h"
+#include <QVariantList>
+#include <QVector>
+
+#include "dict/dictsource.h"
+
+struct ArticleSection;
+
+// DictLibrary — scans folders for StarDict dictionaries, owns their parsers,
+// answers lookups, and doubles as the QML model for the dictionary chip bar and
+// the settings > dictionary manager.
+class DictLibrary : public QAbstractListModel
+{
+    Q_OBJECT
+
+    Q_PROPERTY(int totalCount READ totalCount NOTIFY countChanged)
+    Q_PROPERTY(int enabledCount READ enabledCount NOTIFY countChanged)
+    Q_PROPERTY(int totalWords READ totalWords NOTIFY countChanged)
+    Q_PROPERTY(QStringList folders READ folders NOTIFY countChanged)
+    Q_PROPERTY(QString lastError READ lastError NOTIFY countChanged)
+    Q_PROPERTY(QString lastScanText READ lastScanText NOTIFY countChanged)
+    // Incremented on every model-visible change; lets QML rebuild derived lists.
+    Q_PROPERTY(int revision READ revision NOTIFY countChanged)
+
+public:
+    enum Roles {
+        NameRole = Qt::UserRole + 1,
+        ColorKeyRole,
+        EnabledRole,
+        WordCountRole,
+        PathRole,
+        SizeRole,
+        FolderRole,
+        DescriptionRole,
+    };
+
+    explicit DictLibrary(QObject *parent = nullptr);
+
+    // QAbstractListModel
+    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    int totalCount() const;
+    int enabledCount() const;
+    int totalWords() const;
+    int revision() const { return m_revision; }
+    QStringList folders() const { return m_folders; }
+    QString lastError() const { return m_lastError; }
+    QString lastScanText() const;
+
+    Q_INVOKABLE void addFolder(const QString &path);
+    Q_INVOKABLE void removeFolder(const QString &path);
+    Q_INVOKABLE void removeFolderAt(int index);
+    Q_INVOKABLE void rescan();
+    Q_INVOKABLE void toggle(int row);
+    Q_INVOKABLE void setEnabled(int row, bool enabled);
+    Q_INVOKABLE void setAllEnabled(bool enabled);
+
+    // Shell helpers for the manager UI.
+    Q_INVOKABLE void openFolder(const QString &path);
+    Q_INVOKABLE void openDictionaryFolder(int row);
+    Q_INVOKABLE void reloadDictionary(int row);
+    Q_INVOKABLE int dictionaryCountInFolder(const QString &folder) const;
+    Q_INVOKABLE QString dictionaryPathInFolder(const QString &folder) const;
+    Q_INVOKABLE QVariantList items(const QString &filter) const;
+    Q_INVOKABLE QString defaultFolder() const;
+
+    // Engine surface
+    QVector<ArticleSection> lookup(const QString &word, int maxPerDict = 4) const;
+    QStringList suggestions(const QString &prefix, int max = 6) const;
+
+    // Whether at least one real dictionary is loaded.
+    bool hasDicts() const { return !m_dicts.isEmpty(); }
+
+signals:
+    void countChanged();
+
+private:
+    struct DictHandle
+    {
+        QString ifoPath;
+        QString name;
+        QString colorKey;
+        bool enabled = true;
+        bool valid = false;
+        qint64 fileSize = 0;
+        QString formatId; // "stardict" / "mdict" / "dsl" / "xdxf" / "dictd"
+        std::shared_ptr<DictSource> source;
+    };
+
+    bool loadHandle(DictHandle &handle, QStringList *errors);
+    void persist();
+    void bumpRevision();
+
+    QStringList m_folders;
+    QVector<DictHandle> m_dicts;
+    QString m_lastError;
+    int m_revision = 0;
+    QDateTime m_lastScan;
+    QSettings m_settings{aquaSettingsPath(), QSettings::IniFormat};
+};

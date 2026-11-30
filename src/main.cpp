@@ -1,0 +1,227 @@
+#include <QApplication>
+#include <QDir>
+#include <QFile>
+#include <QImage>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickWindow>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QTextStream>
+#include <QTimer>
+
+#include "bridge/aquaapp.h"
+#include "bridge/aquatheme.h"
+#include "bridge/favoritescontroller.h"
+#include "bridge/historycontroller.h"
+#include "bridge/lookupcontroller.h"
+#include "bridge/settingspath.h"
+#include "core/dictlibrary.h"
+#include "dict/mdict/mdict.h"
+
+#ifdef GDPP_WITH_WEBENGINE
+#include <QtWebEngineQuick/QtWebEngineQuick>
+#endif
+
+namespace {
+
+int grabAndSave(QQuickWindow *window, const QString &path)
+{
+    const QImage image = window->grabWindow();
+    if (image.isNull() || !image.save(path, "PNG")) {
+        fprintf(stderr, "grab FAILED (%dx%d) -> %s\n", image.width(), image.height(),
+                qPrintable(path));
+        fflush(stderr);
+        return 4;
+    }
+    fprintf(stdout, "grab %dx%d -> %s\n", image.width(), image.height(), qPrintable(path));
+    fprintf(stdout, "theme dark=%d materials=%d dicts=%d/%d\n",
+            int(window->property("darkMode").toBool()),
+            int(window->property("materialsOn").toBool()),
+            window->property("dictsOn").toInt(), window->property("dictsTotal").toInt());
+    fflush(stdout);
+    return 0;
+}
+
+QQuickWindow *findWindowByTitle(const QString &title)
+{
+    for (auto *w : QGuiApplication::allWindows()) {
+        auto *qw = qobject_cast<QQuickWindow *>(w);
+        if (qw && qw->isVisible() && qw->title() == title)
+            return qw;
+    }
+    return nullptr;
+}
+
+QString defaultLogPath()
+{
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
+        .filePath(QStringLiteral("aqua-smoke.log"));
+}
+
+void fileMessageHandler(QtMsgType type, const QMessageLogContext &, const QString &message)
+{
+    const char *level = "info";
+    switch (type) {
+    case QtDebugMsg:
+        level = "debug";
+        break;
+    case QtInfoMsg:
+        level = "info";
+        break;
+    case QtWarningMsg:
+        level = "warn";
+        break;
+    case QtCriticalMsg:
+        level = "critical";
+        break;
+    case QtFatalMsg:
+        level = "fatal";
+        break;
+    }
+    const QString path = qEnvironmentVariable("AQUA_LOG", defaultLogPath());
+    QFile file(path);
+    if (file.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text)) {
+        QTextStream out(&file);
+        out << level << ": " << message << '\n';
+    }
+    if (type != QtDebugMsg && type != QtInfoMsg)
+        fprintf(stderr, "%s: %s\n", level, qPrintable(message));
+}
+
+} // namespace
+
+int main(int argc, char *argv[])
+{
+    qputenv("QT_QUICK_CONTROLS_STYLE", "Basic");
+
+    const bool smoke = qEnvironmentVariableIsSet("AQUA_SMOKE");
+    if (smoke) {
+        if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))
+            qputenv("QT_QPA_PLATFORM", "offscreen");
+        if (qEnvironmentVariable("QT_QPA_PLATFORM") == QLatin1String("offscreen"))
+            qputenv("QSG_RHI_BACKEND", "software");
+        qputenv("AQUA_MATERIALS", "0");
+#ifdef GDPP_WITH_WEBENGINE
+        qputenv("QTWEBENGINE_CHROMIUM_FLAGS",
+                "--no-sandbox --disable-gpu --disable-gpu-compositing --disable-dev-shm-usage");
+#endif
+        qInstallMessageHandler(fileMessageHandler);
+    }
+
+#ifdef GDPP_WITH_WEBENGINE
+    QtWebEngineQuick::initialize();
+#endif
+
+    QApplication app(argc, argv);
+    QApplication::setApplicationName(QStringLiteral("Aqua"));
+    QApplication::setOrganizationName(QStringLiteral("GoldenDictPP"));
+    QApplication::setApplicationVersion(QStringLiteral("0.2.0-m2"));
+
+    AquaTheme theme;
+    AquaApp meta;
+    DictLibrary library;
+    LookupController lookup(&library, &theme);
+    HistoryController history;
+    FavoritesController favorites;
+
+    QObject::connect(&lookup, &LookupController::searched, &history,
+                     [&lookup, &history](const QString &word) {
+                         history.add(word, qMax(1, lookup.sectionCount()));
+                     });
+
+    // AQUA_TEST_ADD_FOLDER=file:///path : simulate "add folder" with a QML URL,
+    // so the FolderDialog code path can be verified headlessly.
+    if (qEnvironmentVariableIsSet("AQUA_TEST_ADD_FOLDER")) {
+        library.addFolder(qEnvironmentVariable("AQUA_TEST_ADD_FOLDER"));
+    }
+
+    // AQUA_DIAG=1: print what the dictionary library could load, then exit.
+    if (qEnvironmentVariableIsSet("AQUA_DIAG")) {
+        {
+            QSettings probe(aquaSettingsPath(), QSettings::IniFormat);
+            probe.setValue(QStringLiteral("diag/probe"), 123);
+            probe.sync();
+            fprintf(stdout, "settings status=%d file=%s\n", int(probe.status()),
+                    qPrintable(probe.fileName()));
+            fprintf(stdout, "settings dictFolders=<%s>\n",
+                    qPrintable(probe.value(QStringLiteral("dictFolders")).toStringList().join(
+                        QLatin1String(" | "))));
+        }
+        fprintf(stdout, "%s\n", qPrintable(mdictRipemdSelfTest()));
+        fprintf(stdout, "DIAG dicts=%d enabled=%d words=%d folders=%d\n",
+                library.rowCount(), library.enabledCount(), library.totalWords(),
+                int(library.folders().size()));
+        for (int i = 0; i < library.rowCount(); ++i) {
+            const QModelIndex idx = library.index(i);
+            fprintf(stdout, "  [%d] %s | %d words | %s\n", i + 1,
+                    qPrintable(library.data(idx, DictLibrary::NameRole).toString()),
+                    library.data(idx, DictLibrary::WordCountRole).toInt(),
+                    qPrintable(library.data(idx, DictLibrary::PathRole).toString()));
+        }
+        const QString errors = library.lastError();
+        if (!errors.isEmpty())
+            fprintf(stdout, "ERRORS:\n%s\n", qPrintable(errors));
+        fflush(stdout);
+        _exit(0);
+    }
+
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty(QStringLiteral("Theme"), &theme);
+    engine.rootContext()->setContextProperty(QStringLiteral("aqua"), &meta);
+    engine.rootContext()->setContextProperty(QStringLiteral("lookup"), &lookup);
+    engine.rootContext()->setContextProperty(QStringLiteral("dictList"), &library);
+    engine.rootContext()->setContextProperty(QStringLiteral("history"), &history);
+    engine.rootContext()->setContextProperty(QStringLiteral("favorites"), &favorites);
+    engine.rootContext()->setContextProperty(
+        QStringLiteral("hasWebEngine"),
+#ifdef GDPP_WITH_WEBENGINE
+        true);
+#else
+        false);
+#endif
+    engine.rootContext()->setContextProperty(
+        QStringLiteral("demoScroll"),
+        qEnvironmentVariable("AQUA_DEMO_SCROLL") == QLatin1String("1"));
+    engine.rootContext()->setContextProperty(QStringLiteral("shotPage"),
+                                              qEnvironmentVariable("AQUA_SHOT_PAGE"));
+
+    engine.loadFromModule("Aqua", "Main");
+    if (engine.rootObjects().isEmpty())
+        return 2;
+
+    if (qEnvironmentVariableIsSet("AQUA_SHOT")) {
+        auto *mainWindow = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        if (!mainWindow)
+            return 3;
+        const QString shotPath = qEnvironmentVariable("AQUA_SHOT");
+        const QString targetTitle = qEnvironmentVariable("AQUA_SHOT_WINDOW");
+
+        if (targetTitle == QStringLiteral("Aqua 设置"))
+            meta.showSettings();
+        else if (targetTitle == QStringLiteral("Aqua 取词"))
+            meta.showScanPopup(lookup.currentWord());
+
+        const int settleMs = (smoke ? 5200 : 1600) + (targetTitle.isEmpty() ? 0 : 1500);
+        QTimer::singleShot(settleMs, &app, [&app, mainWindow, shotPath, targetTitle, smoke] {
+            QQuickWindow *window =
+                targetTitle.isEmpty() ? mainWindow : findWindowByTitle(targetTitle);
+            if (!window) {
+                fprintf(stderr, "no window to grab (target=%s)\n", qPrintable(targetTitle));
+                fflush(stderr);
+                app.exit(3);
+                return;
+            }
+            const int rc = grabAndSave(window, shotPath);
+            if (smoke) {
+                // Skip QApplication/WebEngine teardown: Chromium's shutdown can
+                // fail-fast (0xC0000409) after the artifact is already on disk,
+                // which would mask the successful result in CI.
+                _exit(rc);
+            }
+            app.exit(rc);
+        });
+    }
+
+    return app.exec();
+}

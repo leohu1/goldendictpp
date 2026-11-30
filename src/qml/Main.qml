@@ -1,0 +1,756 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Window
+
+ApplicationWindow {
+    id: root
+
+    // Smoke-test introspection (read by main.cpp in AQUA_SMOKE mode).
+    property bool darkMode: Theme.dark
+    property bool materialsOn: Theme.materials
+    property int dictsOn: dictList.enabledCount
+    property int dictsTotal: dictList.totalCount
+
+    property string page: "lookup"
+    property bool sidebarVisible: true
+    property int favRev: 0
+
+    readonly property int toolbarH: Theme.toolbarHeight
+    readonly property int crumbH: 38
+    readonly property real sidebarEdge: sidebar.width
+
+    visible: true
+    width: 1480
+    height: 920
+    minimumWidth: 1080
+    minimumHeight: 660
+    title: "GoldenDict++ — Aqua"
+    color: Theme.window
+    flags: Qt.Window | Qt.FramelessWindowHint
+
+    Component.onCompleted: {
+        // Reserve room for the floating glass chrome (toolbar + breadcrumb).
+        lookup.topInset = root.toolbarH + root.crumbH + 20;
+        lookup.bottomInset = 60;
+        aqua.applyNativeChrome(root, Theme.dark);
+    }
+
+    onDarkModeChanged: aqua.applyNativeChrome(root, darkMode)
+
+    // Demo mode for screenshots: scroll the article under the glass chrome so
+    // the backdrop blur is visible.
+    Timer {
+        interval: 1800
+        running: demoScroll === true
+        repeat: false
+        onTriggered: articleWeb.scrollBy(150)
+    }
+
+    Connections {
+        target: favorites
+        function onChanged() {
+            root.favRev++;
+        }
+    }
+
+    Shortcut {
+        sequence: "Ctrl+K"
+        onActivated: searchField.inputItem.forceActiveFocus()
+    }
+    Shortcut {
+        sequence: "Ctrl+D"
+        onActivated: favorites.toggle(lookup.currentWord)
+    }
+    Shortcut {
+        sequence: "Ctrl+B"
+        onActivated: root.sidebarVisible = !root.sidebarVisible
+    }
+    Shortcut {
+        sequence: "Ctrl+,"
+        onActivated: aqua.showSettings()
+    }
+    Shortcut {
+        sequence: "Ctrl+Alt+X"
+        onActivated: scanPopup.openFor(lookup.currentWord)
+    }
+
+    SettingsWindow {
+        id: settingsWin
+        visible: false
+    }
+
+    ScanPopup {
+        id: scanPopup
+    }
+
+    Connections {
+        target: aqua
+        function onSettingsRequested() {
+            settingsWin.show();
+            settingsWin.raise();
+        }
+        function onScanPopupRequested(word) {
+            scanPopup.openFor(word);
+        }
+    }
+
+    // ================================================================
+    // Content layer — everything the glass chrome samples / floats above
+    // ================================================================
+    Item {
+        id: contentRoot
+        anchors.fill: parent
+
+        SidebarView {
+            id: sidebar
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            width: root.sidebarVisible ? Theme.sidebarWidth : 0
+            clip: true
+            contentTopInset: root.toolbarH
+
+            Behavior on width {
+                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+            }
+
+            onPagePicked: function (index) {
+                sidebar.currentPage = index;
+                root.page = index === 0 ? "lookup" : (index === 1 ? "favorites" : "history");
+            }
+            onGroupPicked: function (name) {
+                aqua.groupName = name;
+            }
+        }
+
+        Item {
+            id: content
+            anchors.left: sidebar.right
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+
+            // ---------------- lookup page ----------------
+            Item {
+                id: lookupPage
+                anchors.fill: parent
+                visible: root.page === "lookup"
+
+                ArticleWeb {
+                    id: articleWeb
+                    anchors.fill: parent
+                    pageHtml: lookup.pageHtml
+                }
+
+                // floating dictionary index
+                Rectangle {
+                    id: tocFab
+                    anchors.right: parent.right
+                    anchors.rightMargin: 20
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: dictBar.height + 18
+                    width: 38
+                    height: 38
+                    radius: 19
+                    color: Theme.surface1
+                    border.width: 1
+                    border.color: Theme.separator
+
+                    AquaIcon {
+                        anchors.centerIn: parent
+                        name: "list"
+                        color: tocMouse.containsMouse ? Theme.accent : Theme.label2
+                        iconSize: 17
+                    }
+
+                    MouseArea {
+                        id: tocMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: tocPopup.open()
+                    }
+                }
+
+                Popup {
+                    id: tocPopup
+                    x: parent.width - 230
+                    y: parent.height - lookup.sectionNames.length * 34 - 34 - dictBar.height - 8
+                    width: 210
+                    height: lookup.sectionNames.length * 34 + 12
+                    padding: 6
+                    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+                    visible: lookup.sectionNames.length > 0
+
+                    background: Rectangle {
+                        color: Theme.surface1
+                        border.color: Theme.separator
+                        radius: 11
+                    }
+
+                    contentItem: Column {
+                        spacing: 2
+
+                        Repeater {
+                            model: lookup.sectionNames
+
+                            Rectangle {
+                                id: tocRow
+                                required property int index
+                                required property string modelData
+
+                                width: tocPopup.width - 12
+                                height: 28
+                                radius: 6
+                                color: tocRowMouse.containsMouse ? Theme.fillHover : "transparent"
+
+                                Row {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 10
+                                    spacing: 8
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: String(tocRow.index + 1)
+                                        font.pixelSize: 10
+                                        color: Theme.label3
+                                        width: 14
+                                    }
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 160
+                                        text: tocRow.modelData
+                                        font.pixelSize: 12
+                                        color: Theme.label
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: tocRowMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        articleWeb.goSection(tocRow.index);
+                                        tocPopup.close();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---------------- history page ----------------
+            Item {
+                id: historyPage
+                anchors.fill: parent
+                visible: root.page === "history"
+
+                Text {
+                    visible: history.count === 0
+                    anchors.centerIn: parent
+                    text: qsTr("还没有查询历史")
+                    font.pixelSize: 14
+                    color: Theme.label3
+                }
+
+                ListView {
+                    id: historyList
+                    anchors.fill: parent
+                    anchors.leftMargin: 28
+                    anchors.rightMargin: 28
+                    anchors.topMargin: root.toolbarH + root.crumbH + 20
+                    anchors.bottomMargin: dictBar.height + 14
+                    clip: true
+                    model: history
+                    spacing: 6
+                    visible: history.count > 0
+
+                    delegate: Rectangle {
+                        required property int index
+                        required property string term
+                        required property string timeStr
+                        required property string dateStr
+                        required property int hits
+
+                        width: historyList.width - historyList.leftMargin - historyList.rightMargin
+                        height: 44
+                        radius: 10
+                        color: histMouse.containsMouse ? Theme.fill : Theme.surface1
+                        border.width: 1
+                        border.color: Theme.separator
+
+                        Text {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 14
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: term
+                            font.pixelSize: 14
+                            font.weight: Font.Medium
+                            color: Theme.label
+                        }
+
+                        Text {
+                            anchors.right: hitsLabel.left
+                            anchors.rightMargin: 14
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: dateStr + " " + timeStr
+                            font.pixelSize: 12
+                            color: Theme.label3
+                        }
+
+                        Text {
+                            id: hitsLabel
+                            anchors.right: parent.right
+                            anchors.rightMargin: 14
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: hits + " 本命中"
+                            font.pixelSize: 12
+                            color: Theme.label3
+                        }
+
+                        MouseArea {
+                            id: histMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                lookup.submit(term);
+                                sidebar.currentPage = 0;
+                                root.page = "lookup";
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---------------- favorites page ----------------
+            Item {
+                id: favoritesPage
+                anchors.fill: parent
+                visible: root.page === "favorites"
+
+                Text {
+                    visible: favorites.count === 0
+                    anchors.centerIn: parent
+                    text: qsTr("收藏夹是空的 · 按 Ctrl+D 收藏当前词")
+                    font.pixelSize: 14
+                    color: Theme.label3
+                }
+
+                ListView {
+                    id: favList
+                    anchors.fill: parent
+                    anchors.leftMargin: 28
+                    anchors.rightMargin: 28
+                    anchors.topMargin: root.toolbarH + root.crumbH + 20
+                    anchors.bottomMargin: dictBar.height + 14
+                    clip: true
+                    model: favorites
+                    spacing: 6
+                    visible: favorites.count > 0
+
+                    delegate: Rectangle {
+                        required property int index
+                        required property string term
+
+                        width: favList.width - favList.leftMargin - favList.rightMargin
+                        height: 44
+                        radius: 10
+                        color: favMouse.containsMouse ? Theme.fill : Theme.surface1
+                        border.width: 1
+                        border.color: Theme.separator
+
+                        AquaIconButton {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            icon: "starFill"
+                            accent: true
+                            iconSize: 15
+                            onClicked: favorites.toggle(term)
+                        }
+
+                        Text {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 44
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: term
+                            font.pixelSize: 14
+                            font.weight: Font.Medium
+                            color: Theme.label
+                        }
+
+                        MouseArea {
+                            id: favMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                lookup.submit(term);
+                                sidebar.currentPage = 0;
+                                root.page = "lookup";
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ================================================================
+    // Glass chrome — floats above the content layer
+    // ================================================================
+    GlassBar {
+        id: toolbarGlass
+        source: contentRoot
+        tint: Theme.toolbar
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        height: root.toolbarH
+
+        // window drag region (empty toolbar space)
+        MouseArea {
+            anchors.fill: parent
+            z: -1
+            onPressed: root.startSystemMove()
+        }
+
+        Row {
+            id: leftCluster
+            anchors.left: parent.left
+            anchors.leftMargin: 16
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 2
+
+            TrafficLights {
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Item {
+                width: 10
+                height: 1
+            }
+
+            AquaIconButton {
+                icon: "sidebar"
+                tooltip: qsTr("显示/隐藏侧栏 (Ctrl+B)")
+                accent: root.sidebarVisible
+                onClicked: root.sidebarVisible = !root.sidebarVisible
+            }
+            AquaIconButton {
+                icon: "back"
+                tooltip: qsTr("后退 (Alt+←)")
+            }
+            AquaIconButton {
+                icon: "forward"
+                tooltip: qsTr("前进 (Alt+→)")
+            }
+        }
+
+        CapsuleSearchField {
+            id: searchField
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(600, root.width * 0.44)
+            text: lookup.query
+            onTextEdited: lookup.query = text
+            suggestions: lookup.suggestions
+            modeIndex: lookup.mode
+            onAccepted: function (word) {
+                lookup.submit(word);
+            }
+            onSuggestionChosen: function (word) {
+                lookup.submit(word);
+                searchField.inputItem.forceActiveFocus();
+            }
+            onModePicked: function (index) {
+                lookup.mode = index;
+            }
+        }
+
+        Row {
+            id: rightCluster
+            anchors.right: parent.right
+            anchors.rightMargin: 12
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 2
+
+            Rectangle {
+                id: groupBtn
+                width: groupRow.implicitWidth + 20
+                height: 30
+                radius: 8
+                color: groupMouse.containsMouse ? Theme.fillHover : Theme.fill
+
+                Row {
+                    id: groupRow
+                    anchors.centerIn: parent
+                    spacing: 7
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 7
+                        height: 7
+                        radius: 3.5
+                        color: Theme.accent
+                    }
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: aqua.groupName
+                        font.pixelSize: 13
+                        color: Theme.label
+                    }
+
+                    AquaIcon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: "chevronDown"
+                        color: Theme.label2
+                        iconSize: 12
+                    }
+                }
+
+                MouseArea {
+                    id: groupMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: groupMenu.open()
+                }
+
+                Menu {
+                    id: groupMenu
+                    y: groupBtn.height + 4
+
+                    background: Rectangle {
+                        color: Theme.surface1
+                        border.color: Theme.separator
+                        radius: 10
+                    }
+
+                    Repeater {
+                        model: aqua.groupNames
+
+                        MenuItem {
+                            required property string modelData
+
+                            text: modelData
+                            font.pixelSize: 13
+                            height: 30
+                            leftPadding: 12
+                            onTriggered: aqua.groupName = modelData
+                        }
+                    }
+                }
+            }
+
+            AquaIconButton {
+                icon: favorites.isFavorite(lookup.currentWord) ? "starFill" : "star"
+                accent: favorites.isFavorite(lookup.currentWord)
+                tooltip: qsTr("收藏 (Ctrl+D)")
+                onClicked: favorites.toggle(lookup.currentWord)
+            }
+            AquaIconButton {
+                icon: "speaker"
+                tooltip: qsTr("朗读 (Alt+S)")
+            }
+            AquaIconButton {
+                icon: "sliders"
+                tooltip: qsTr("设置 (Ctrl+,)")
+                onClicked: aqua.showSettings()
+            }
+            AquaIconButton {
+                icon: "contrast"
+                tooltip: qsTr("浅色 / 深色")
+                onClicked: Theme.dark = !Theme.dark
+            }
+        }
+    }
+
+    // breadcrumb strip, also glass
+    GlassBar {
+        id: crumbGlass
+        source: contentRoot
+        tint: Theme.toolbar
+        anchors.left: parent.left
+        anchors.leftMargin: root.sidebarEdge
+        anchors.right: parent.right
+        anchors.top: toolbarGlass.bottom
+        height: root.crumbH
+
+        Text {
+            anchors.left: parent.left
+            anchors.leftMargin: 24
+            anchors.verticalCenter: parent.verticalCenter
+            text: qsTr("「%1」的查询结果").arg(lookup.currentWord)
+            font.pixelSize: 12
+            color: Theme.label2
+        }
+
+        Row {
+            anchors.right: parent.right
+            anchors.rightMargin: 20
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 10
+
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("%1 / %2 本词典命中").arg(lookup.sectionCount).arg(dictList.totalCount)
+                font.pixelSize: 12
+                color: Theme.label3
+            }
+
+            Rectangle {
+                width: sortRow.implicitWidth + 16
+                height: 24
+                radius: 6
+                color: sortMouse.containsMouse ? Theme.fillHover : "transparent"
+
+                Row {
+                    id: sortRow
+                    anchors.centerIn: parent
+                    spacing: 5
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: qsTr("相关度")
+                        font.pixelSize: 12
+                        color: Theme.label2
+                    }
+
+                    AquaIcon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: "chevronDown"
+                        color: Theme.label2
+                        iconSize: 11
+                    }
+                }
+
+                MouseArea {
+                    id: sortMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                }
+            }
+        }
+    }
+
+    // dictionary chip bar
+    DictChipBar {
+        id: dictBar
+        source: contentRoot
+        anchors.left: parent.left
+        anchors.leftMargin: root.sidebarEdge
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+    }
+
+    // ================================================================
+    // Frameless window chrome: traffic lights + native resize handles
+    // ================================================================
+    component TrafficLights: Row {
+        spacing: 8
+
+        Repeater {
+            model: 3
+
+            Rectangle {
+                id: light
+                required property int index
+
+                width: 12
+                height: 12
+                radius: 6
+                color: ["#ff5f57", "#febc2e", "#28c840"][light.index]
+                border.width: 1
+                border.color: Qt.rgba(0, 0, 0, 0.08)
+
+                Text {
+                    anchors.centerIn: parent
+                    text: lightMouse.containsMouse ? ["×", "−", "+"][light.index] : ""
+                    font.pixelSize: 9
+                    font.weight: Font.Bold
+                    color: Qt.rgba(0, 0, 0, 0.45)
+                }
+
+                MouseArea {
+                    id: lightMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (light.index === 0)
+                            root.close();
+                        else if (light.index === 1)
+                            root.showMinimized();
+                        else
+                            root.visibility === Window.Maximized ? root.showNormal()
+                                                                 : root.showMaximized();
+                    }
+                }
+            }
+        }
+    }
+
+    Item {
+        id: resizeLayer
+        anchors.fill: parent
+        z: 100
+
+        readonly property int g: 6
+        readonly property bool canResize: root.visibility !== Window.Maximized
+
+        function begin(edges) {
+            if (canResize)
+                root.startSystemResize(edges);
+        }
+
+        MouseArea {
+            x: 0; y: 0; width: 12; height: 12
+            cursorShape: Qt.SizeFDiagCursor
+            onPressed: resizeLayer.begin(Qt.TopEdge | Qt.LeftEdge)
+        }
+        MouseArea {
+            anchors.right: parent.right; y: 0; width: 12; height: 12
+            cursorShape: Qt.SizeBDiagCursor
+            onPressed: resizeLayer.begin(Qt.TopEdge | Qt.RightEdge)
+        }
+        MouseArea {
+            x: 0; anchors.bottom: parent.bottom; width: 12; height: 12
+            cursorShape: Qt.SizeBDiagCursor
+            onPressed: resizeLayer.begin(Qt.BottomEdge | Qt.LeftEdge)
+        }
+        MouseArea {
+            anchors.right: parent.right; anchors.bottom: parent.bottom; width: 12; height: 12
+            cursorShape: Qt.SizeFDiagCursor
+            onPressed: resizeLayer.begin(Qt.BottomEdge | Qt.RightEdge)
+        }
+        MouseArea {
+            x: 0; y: 12; width: resizeLayer.g; height: parent.height - 24
+            cursorShape: Qt.SizeHorCursor
+            onPressed: resizeLayer.begin(Qt.LeftEdge)
+        }
+        MouseArea {
+            anchors.right: parent.right; y: 12; width: resizeLayer.g; height: parent.height - 24
+            cursorShape: Qt.SizeHorCursor
+            onPressed: resizeLayer.begin(Qt.RightEdge)
+        }
+        MouseArea {
+            y: 0; x: 12; height: resizeLayer.g; width: parent.width - 24
+            cursorShape: Qt.SizeVerCursor
+            onPressed: resizeLayer.begin(Qt.TopEdge)
+        }
+        MouseArea {
+            anchors.bottom: parent.bottom; x: 12; height: resizeLayer.g; width: parent.width - 24
+            cursorShape: Qt.SizeVerCursor
+            onPressed: resizeLayer.begin(Qt.BottomEdge)
+        }
+    }
+}

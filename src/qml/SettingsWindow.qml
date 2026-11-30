@@ -1,0 +1,799 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Dialogs
+
+// Aqua settings window — System Settings style: nav column + form pages.
+ApplicationWindow {
+    id: win
+
+    property string current: "appearance"
+    property string dictFilter: ""
+    readonly property var dictItems: {
+        dictList.revision; // dependency: rebuild when the library changes
+        return dictList.items(win.dictFilter);
+    }
+
+    readonly property var sections: [
+        { key: "appearance", label: qsTr("外观"),   icon: "contrast" },
+        { key: "dicts",      label: qsTr("词典库"), icon: "book" },
+        { key: "scan",       label: qsTr("取词"),   icon: "search" },
+        { key: "shortcuts",  label: qsTr("快捷键"), icon: "list" },
+        { key: "about",      label: qsTr("关于"),   icon: "sidebar" }
+    ]
+
+    visible: false
+    width: 920
+    height: 620
+    minimumWidth: 780
+    minimumHeight: 520
+    modality: Qt.NonModal
+    title: qsTr("Aqua 设置")
+    color: Theme.window
+
+    Component.onCompleted: {
+        // Screenshot/testing hook: jump straight to a page (e.g. "dicts").
+        if (typeof shotPage !== "undefined" && shotPage.length > 0)
+            win.current = shotPage;
+    }
+
+    FolderDialog {
+        id: folderDialog
+        title: qsTr("添加词典文件夹")
+        onAccepted: dictList.addFolder(selectedFolder)
+    }
+
+    Row {
+        anchors.fill: parent
+
+        // ---- nav ----
+        Rectangle {
+            width: 196
+            height: parent.height
+            color: Theme.sidebar
+
+            Rectangle {
+                anchors.right: parent.right
+                width: 1
+                height: parent.height
+                color: Theme.hairline
+            }
+
+            Column {
+                anchors.fill: parent
+                anchors.topMargin: 16
+                spacing: 2
+
+                Text {
+                    x: 16
+                    bottomPadding: 12
+                    text: qsTr("设置")
+                    font.pixelSize: 16
+                    font.weight: Font.DemiBold
+                    color: Theme.label
+                }
+
+                Repeater {
+                    model: win.sections
+
+                    Rectangle {
+                        id: navRow
+                        required property int index
+                        required property var modelData
+
+                        x: 10
+                        width: parent.width - 20
+                        height: 32
+                        radius: 7
+                        color: win.current === modelData.key
+                               ? Theme.accent
+                               : (navMouse.containsMouse ? Theme.fillHover : "transparent")
+
+                        Row {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left
+                            anchors.leftMargin: 10
+                            spacing: 9
+
+                            AquaIcon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                name: navRow.modelData.icon
+                                color: win.current === navRow.modelData.key ? "#ffffff" : Theme.label2
+                                iconSize: 16
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: navRow.modelData.label
+                                font.pixelSize: 13
+                                color: win.current === navRow.modelData.key ? "#ffffff" : Theme.label
+                            }
+                        }
+
+                        MouseArea {
+                            id: navMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: win.current = navRow.modelData.key
+                        }
+                    }
+                }
+
+                Text {
+                    x: 16
+                    topPadding: 18
+                    text: qsTr("v%1 · Qt %2").arg(aqua.version).arg(aqua.qtVersion)
+                    font.pixelSize: 11
+                    color: Theme.label3
+                }
+            }
+        }
+
+        // ---- content ----
+        Item {
+            width: parent.width - 196
+            height: parent.height
+
+            Flickable {
+                anchors.fill: parent
+                contentWidth: width
+                contentHeight: formColumn.implicitHeight + 48
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+
+                ScrollBar.vertical: AquaScroll {}
+
+                Column {
+                    id: formColumn
+                    x: 28
+                    y: 22
+                    width: parent.width - 56
+                    spacing: 6
+
+                    // ================= appearance =================
+                    Column {
+                        visible: win.current === "appearance"
+                        width: parent.width
+                        spacing: 6
+
+                        SettingsHeader { text: qsTr("外观") }
+
+                        SettingsRow {
+                            label: qsTr("主题")
+                            hint: qsTr("跟随系统 / 浅色 / 深色")
+
+                            AquaSegmented {
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                items: [qsTr("跟随系统"), qsTr("浅色"), qsTr("深色")]
+                                currentIndex: Theme.mode === "system" ? 0 : (Theme.mode === "light" ? 1 : 2)
+                                onActivated: function (i) {
+                                    Theme.mode = ["system", "light", "dark"][i];
+                                }
+                            }
+                        }
+
+                        SettingsRow {
+                            label: qsTr("强调色")
+                            hint: Theme.dark ? qsTr("读取自 Windows 系统强调色（深色变体）")
+                                             : qsTr("读取自 Windows 系统强调色（浅色变体）")
+
+                            Row {
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 8
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: Theme.accent.toString().toUpperCase()
+                                    font.family: "Consolas"
+                                    font.pixelSize: 12
+                                    color: Theme.label2
+                                }
+
+                                Rectangle {
+                                    width: 22
+                                    height: 22
+                                    radius: 6
+                                    color: Theme.accent
+                                    border.width: 1
+                                    border.color: Theme.separator
+                                }
+                            }
+                        }
+
+                        SettingsRow {
+                            label: qsTr("毛玻璃材质")
+                            hint: qsTr("工具栏与词典栏的实时背景模糊；软件渲染时自动降级")
+
+                            AquaToggle {
+                                checked: Theme.materials
+                                onClicked: Theme.materials = checked
+                            }
+                        }
+
+                        SettingsRow {
+                            label: qsTr("侧栏宽度")
+                            hint: qsTr("资料库导航栏宽度（180–360 px）")
+
+                            AquaSpin {
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                value: Theme.sidebarWidth
+                                onValueChanged: Theme.sidebarWidth = value
+                            }
+                        }
+                    }
+
+                    // ================= dictionaries =================
+                    Column {
+                        visible: win.current === "dicts"
+                        width: parent.width
+                        spacing: 6
+
+                        SettingsHeader { text: qsTr("词典库") }
+
+                        // ---- summary ----
+                        SettingsRow {
+                            label: qsTr("%1 本词典 · 启用 %2 本")
+                                       .arg(dictList.totalCount).arg(dictList.enabledCount)
+                            hint: qsTr("%1 个文件夹 · %2 个词条 · 上次扫描 %3")
+                                      .arg(dictList.folders.length)
+                                      .arg(dictList.totalWords)
+                                      .arg(dictList.lastScanText)
+
+                            Row {
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 8
+
+                                AquaButton {
+                                    text: qsTr("添加文件夹")
+                                    onClicked: folderDialog.open()
+                                }
+                                AquaButton {
+                                    text: qsTr("重新扫描")
+                                    onClicked: dictList.rescan()
+                                }
+                            }
+                        }
+
+                        // ---- folders ----
+                        Repeater {
+                            model: dictList.folders
+
+                            FolderRow {}
+                        }
+
+                        // ---- dictionary list ----
+                        SearchField {
+                            id: dictSearch
+                            width: parent.width
+                            placeholder: qsTr("搜索词典名或路径")
+
+                            onTextChanged: win.dictFilter = text
+                        }
+
+                        Row {
+                            width: parent.width
+                            spacing: 8
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: qsTr("词典（%1 / %2）")
+                                          .arg(win.dictItems.length).arg(dictList.totalCount)
+                                font.pixelSize: 11
+                                color: Theme.label3
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: dictList.lastError.length > 0
+                                text: qsTr("· %1 个文件加载失败").arg(dictList.lastError.split("\n").length)
+                                font.pixelSize: 11
+                                color: Theme.red
+                            }
+
+                            Item { width: Math.max(0, parent.width - 360); height: 1 }
+
+                            AquaButton {
+                                text: dictList.enabledCount === dictList.totalCount ? qsTr("全部停用")
+                                                                                     : qsTr("全部启用")
+                                enabled: dictList.totalCount > 0
+                                onClicked: dictList.setAllEnabled(dictList.enabledCount !== dictList.totalCount)
+                            }
+                        }
+
+                        // empty state
+                        Rectangle {
+                            visible: win.dictItems.length === 0
+                            width: parent.width
+                            height: emptyColumn.implicitHeight + 36
+                            radius: 10
+                            color: Theme.surface1
+                            border.width: 1
+                            border.color: Theme.separator
+
+                            Column {
+                                id: emptyColumn
+                                anchors.centerIn: parent
+                                width: parent.width - 40
+                                spacing: 6
+
+                                Text {
+                                    width: parent.width
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: dictList.totalCount === 0
+                                          ? qsTr("还没有词典")
+                                          : qsTr("没有匹配的词典")
+                                    font.pixelSize: 14
+                                    font.weight: Font.Medium
+                                    color: Theme.label2
+                                }
+
+                                Text {
+                                    width: parent.width
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: dictList.totalCount === 0
+                                          ? qsTr("把 StarDict 词典（*.ifo + *.idx + *.dict）放进词典文件夹，然后点「重新扫描」。")
+                                          : qsTr("换个关键词试试，或清空搜索框。")
+                                    font.pixelSize: 12
+                                    color: Theme.label3
+                                    wrapMode: Text.Wrap
+                                }
+
+                                Text {
+                                    visible: dictList.totalCount === 0
+                                    width: parent.width
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: dictList.defaultFolder()
+                                    font.family: "Consolas"
+                                    font.pixelSize: 11
+                                    color: Theme.label3
+                                    elide: Text.ElideMiddle
+                                }
+                            }
+                        }
+
+                        // dictionary rows
+                        Repeater {
+                            model: win.dictItems
+
+                            DictRow {}
+                        }
+
+                        // load errors
+                        Rectangle {
+                            visible: dictList.lastError.length > 0
+                            width: parent.width
+                            height: errorText.implicitHeight + 24
+                            radius: 10
+                            color: Qt.alpha(Theme.red, 0.10)
+                            border.width: 1
+                            border.color: Qt.alpha(Theme.red, 0.35)
+
+                            Text {
+                                id: errorText
+                                x: 14
+                                y: 12
+                                width: parent.width - 28
+                                text: qsTr("加载失败：\n") + dictList.lastError
+                                font.pixelSize: 11
+                                color: Theme.red
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                    }
+
+                    // ================= scan popup =================
+                    Column {
+                        visible: win.current === "scan"
+                        width: parent.width
+                        spacing: 6
+
+                        SettingsHeader { text: qsTr("取词") }
+
+                        SettingsRow {
+                            label: qsTr("启用取词弹窗")
+                            hint: qsTr("在其他应用中复制单个单词时自动弹出（Ctrl+Alt+X 也可手动唤起）")
+
+                            AquaToggle {
+                                checked: aqua.scanPopupEnabled
+                                onClicked: aqua.scanPopupEnabled = checked
+                            }
+                        }
+
+                        SettingsRow {
+                            label: qsTr("自动隐藏")
+                            hint: qsTr("鼠标离开弹窗 500ms 后自动关闭")
+
+                            AquaToggle {
+                                checked: aqua.scanPopupAutoHide
+                                onClicked: aqua.scanPopupAutoHide = checked
+                            }
+                        }
+
+                        SettingsRow {
+                            label: qsTr("测试")
+                            hint: qsTr("用当前词条打开取词弹窗")
+
+                            AquaButton {
+                                text: qsTr("打开弹窗")
+                                onClicked: aqua.showScanPopup(lookup.currentWord)
+                            }
+                        }
+
+                        Text {
+                            width: parent.width
+                            topPadding: 6
+                            text: qsTr("说明：剪贴板监听只对本应用不在前台时生效；全局热键（RegisterHotKey）尚未实现。")
+                            font.pixelSize: 12
+                            color: Theme.label3
+                            wrapMode: Text.Wrap
+                        }
+                    }
+
+                    // ================= shortcuts =================
+                    Column {
+                        visible: win.current === "shortcuts"
+                        width: parent.width
+                        spacing: 6
+
+                        SettingsHeader { text: qsTr("快捷键") }
+
+                        SettingsRow { label: qsTr("聚焦查词框");    hint: "Ctrl+K" }
+                        SettingsRow { label: qsTr("收藏当前词");    hint: "Ctrl+D" }
+                        SettingsRow { label: qsTr("显示/隐藏侧栏"); hint: "Ctrl+B" }
+                        SettingsRow { label: qsTr("朗读");          hint: "Alt+S" }
+                        SettingsRow { label: qsTr("打开设置");      hint: "Ctrl+," }
+                        SettingsRow { label: qsTr("取词弹窗");      hint: "Ctrl+Alt+X" }
+                    }
+
+                    // ================= about =================
+                    Column {
+                        visible: win.current === "about"
+                        width: parent.width
+                        spacing: 6
+
+                        SettingsHeader { text: qsTr("关于") }
+
+                        SettingsRow {
+                            label: qsTr("GoldenDict++ · Aqua")
+                            hint: qsTr("Apple 设计语言的词典外壳，方案 B（QML 外壳 + C++ 引擎）")
+                        }
+
+                        SettingsRow { label: qsTr("版本");          hint: aqua.version }
+                        SettingsRow { label: qsTr("Qt");            hint: aqua.qtVersion }
+                        SettingsRow {
+                            label: qsTr("词典")
+                            hint: qsTr("%1 本 · %2 词条 · %3 个文件夹")
+                                      .arg(dictList.totalCount).arg(dictList.totalWords)
+                                      .arg(dictList.folders.length)
+                        }
+                        SettingsRow {
+                            label: qsTr("引擎")
+                            hint: qsTr("StarDict（.ifo/.idx/.dict[.dz]）· QtWebEngine 文章渲染")
+                        }
+                        SettingsRow {
+                            label: qsTr("数据目录")
+                            hint: dictList.defaultFolder()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // inline components
+    // ------------------------------------------------------------------
+    component SettingsHeader: Text {
+        topPadding: 18
+        bottomPadding: 6
+        font.pixelSize: 13
+        font.weight: Font.DemiBold
+        color: Theme.label3
+    }
+
+    component SettingsRow: Rectangle {
+        id: rowRoot
+
+        property string label: ""
+        property string hint: ""
+
+        width: parent ? parent.width : 400
+        height: Math.max(52, textColumn.implicitHeight + 26)
+        radius: 10
+        color: Theme.surface1
+        border.width: 1
+        border.color: Theme.separator
+
+        // Left text block: main title above, subtitle below, 3px apart.
+        Column {
+            id: textColumn
+            x: 14
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width - 200
+            spacing: 3
+
+            Text {
+                width: parent.width
+                text: rowRoot.label
+                font.pixelSize: 13
+                color: Theme.label
+                elide: Text.ElideRight
+            }
+
+            Text {
+                width: parent.width
+                visible: rowRoot.hint.length > 0
+                text: rowRoot.hint
+                font.pixelSize: 11
+                color: Theme.label3
+                elide: Text.ElideRight
+                maximumLineCount: 3
+                wrapMode: Text.Wrap
+            }
+        }
+    }
+
+    component FolderRow: Rectangle {
+        id: folderRow
+
+        required property int index
+        required property string modelData
+
+        width: parent ? parent.width : 400
+        height: 44
+        radius: 10
+        color: Theme.surface1
+        border.width: 1
+        border.color: Theme.separator
+
+        Rectangle {
+            id: folderBadge
+            x: 12
+            anchors.verticalCenter: parent.verticalCenter
+            width: 24
+            height: 24
+            radius: 6
+            color: Theme.fill
+
+            AquaIcon {
+                anchors.centerIn: parent
+                name: "book"
+                color: Theme.label2
+                iconSize: 14
+            }
+        }
+
+        Text {
+            anchors.left: folderBadge.right
+            anchors.leftMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width - 210
+            text: folderRow.modelData
+            font.family: "Consolas"
+            font.pixelSize: 12
+            color: Theme.label
+            elide: Text.ElideMiddle
+        }
+
+        Text {
+            anchors.right: folderButtons.left
+            anchors.rightMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            text: {
+                dictList.revision; // dependency: refresh counts after rescan
+                return qsTr("%1 本").arg(dictList.dictionaryCountInFolder(folderRow.modelData));
+            }
+            font.pixelSize: 11
+            color: Theme.label3
+        }
+
+        Row {
+            id: folderButtons
+            anchors.right: parent.right
+            anchors.rightMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 6
+
+            AquaButton {
+                text: qsTr("打开")
+                onClicked: dictList.openFolder(folderRow.modelData)
+            }
+            AquaButton {
+                text: qsTr("移除")
+                onClicked: dictList.removeFolderAt(folderRow.index)
+            }
+        }
+    }
+
+    component DictRow: Rectangle {
+        id: dictRow
+
+        required property var modelData
+
+        width: parent ? parent.width : 400
+        height: 58
+        radius: 10
+        color: Theme.surface1
+        border.width: 1
+        border.color: Theme.separator
+        opacity: modelData.enabled ? 1 : 0.62
+
+        Rectangle {
+            id: dictDot
+            x: 14
+            y: 16
+            width: 8
+            height: 8
+            radius: 4
+            color: Theme[dictRow.modelData.colorKey] || Theme.label3
+        }
+
+        Text {
+            x: 32
+            y: 12
+            width: parent.width - 220
+            text: dictRow.modelData.name
+            font.pixelSize: 13
+            font.weight: Font.Medium
+            color: Theme.label
+            elide: Text.ElideRight
+        }
+
+        Text {
+            x: 32
+            y: 32
+            width: parent.width - 220
+            text: qsTr("%1 词 · %2").arg(dictRow.modelData.wordCount).arg(dictRow.modelData.size)
+            font.pixelSize: 11
+            color: Theme.label3
+        }
+
+        Text {
+            x: 200
+            y: 32
+            width: parent.width - 390
+            text: dictRow.modelData.path
+            font.family: "Consolas"
+            font.pixelSize: 11
+            color: Theme.label3
+            elide: Text.ElideMiddle
+        }
+
+        Row {
+            anchors.right: parent.right
+            anchors.rightMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 8
+
+            AquaIconButton {
+                icon: "book"
+                tooltip: qsTr("打开所在文件夹")
+                iconSize: 15
+                onClicked: dictList.openDictionaryFolder(dictRow.modelData.row)
+            }
+
+            AquaToggle {
+                checked: dictRow.modelData.enabled
+                onClicked: dictList.setEnabled(dictRow.modelData.row, checked)
+            }
+        }
+    }
+
+    component SearchField: Rectangle {
+        id: searchRoot
+
+        property alias text: searchInput.text
+        property string placeholder: ""
+
+        height: 34
+        radius: 8
+        color: searchInput.activeFocus ? Theme.window : Theme.fill
+        border.width: searchInput.activeFocus ? 1.5 : 1
+        border.color: searchInput.activeFocus ? Theme.accent
+                                              : (Theme.dark ? "transparent" : Theme.hairline)
+
+        AquaIcon {
+            id: searchIcon
+            x: 11
+            anchors.verticalCenter: parent.verticalCenter
+            name: "search"
+            color: Theme.label3
+            iconSize: 14
+        }
+
+        TextInput {
+            id: searchInput
+            anchors.left: searchIcon.right
+            anchors.leftMargin: 8
+            anchors.right: parent.right
+            anchors.rightMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            font.pixelSize: 13
+            color: Theme.label
+            selectionColor: Theme.accent
+            selectedTextColor: "#ffffff"
+            selectByMouse: true
+            clip: true
+
+            Text {
+                anchors.fill: parent
+                verticalAlignment: Text.AlignVCenter
+                visible: searchInput.text.length === 0
+                text: searchRoot.placeholder
+                font.pixelSize: 13
+                color: Theme.label3
+            }
+        }
+    }
+
+    component AquaScroll: ScrollBar {
+        width: 10
+        background: Rectangle { color: "transparent" }
+        contentItem: Rectangle {
+            implicitWidth: 6
+            radius: 3
+            color: parent.pressed ? Theme.fillActive : Theme.fillHover
+        }
+    }
+
+    component AquaToggle: Switch {
+        id: toggleRoot
+
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+        rightPadding: 6
+
+        indicator: Rectangle {
+            implicitWidth: 44
+            implicitHeight: 26
+            radius: 13
+            color: toggleRoot.checked ? Theme.accent : Theme.fill
+            border.width: 1
+            border.color: toggleRoot.checked ? Theme.accent : Theme.separator
+
+            Rectangle {
+                x: toggleRoot.checked ? parent.width - width - 3 : 3
+                anchors.verticalCenter: parent.verticalCenter
+                width: 22
+                height: 22
+                radius: 11
+                color: "#ffffff"
+
+                Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+            }
+        }
+    }
+
+    component AquaButton: Button {
+        id: btnRoot
+
+        background: Rectangle {
+            implicitWidth: 82
+            implicitHeight: 28
+            radius: 7
+            color: btnRoot.pressed ? Theme.fillActive
+                                   : (btnRoot.hovered ? Theme.fillHover : Theme.fill)
+            border.width: 1
+            border.color: Theme.separator
+        }
+        contentItem: Text {
+            text: btnRoot.text
+            font.pixelSize: 12
+            color: btnRoot.enabled ? Theme.label : Theme.label3
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
+    }
+
+    component AquaSpin: SpinBox {
+        editable: false
+        from: 180
+        to: 360
+        stepSize: 12
+        font.pixelSize: 12
+    }
+}

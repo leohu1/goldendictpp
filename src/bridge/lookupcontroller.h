@@ -1,0 +1,70 @@
+#pragma once
+
+#include <QObject>
+#include <QStringList>
+#include <QVariantList>
+
+class AquaTheme;
+class DictLibrary;
+
+// LookupController — turns a query into an article document for the WebEngine
+// view, falling back to the built-in demo page when no dictionaries are loaded.
+class LookupController : public QObject
+{
+    Q_OBJECT
+
+    Q_PROPERTY(QString query READ query WRITE setQuery NOTIFY queryChanged)
+    Q_PROPERTY(QString currentWord READ currentWord NOTIFY currentWordChanged)
+    Q_PROPERTY(int mode READ mode WRITE setMode NOTIFY modeChanged)
+    Q_PROPERTY(QStringList suggestions READ suggestions NOTIFY suggestionsChanged)
+    Q_PROPERTY(QString pageHtml READ pageHtml NOTIFY pageHtmlChanged)
+    Q_PROPERTY(QVariantList sectionNames READ sectionNames NOTIFY pageHtmlChanged)
+    Q_PROPERTY(int sectionCount READ sectionCount NOTIFY pageHtmlChanged)
+    Q_PROPERTY(int topInset READ topInset WRITE setTopInset NOTIFY insetsChanged)
+    Q_PROPERTY(int bottomInset READ bottomInset WRITE setBottomInset NOTIFY insetsChanged)
+
+public:
+    LookupController(DictLibrary *library, AquaTheme *theme, QObject *parent = nullptr);
+
+    QString query() const { return m_query; }
+    void setQuery(const QString &value);
+    QString currentWord() const { return m_currentWord; }
+    int mode() const { return m_mode; }
+    void setMode(int mode);
+    QStringList suggestions() const { return m_suggestions; }
+    QString pageHtml() const { return m_html; }
+    QVariantList sectionNames() const { return m_sectionNames; }
+    int sectionCount() const { return m_sectionNames.size(); }
+    int topInset() const { return m_topInset; }
+    void setTopInset(int value);
+    int bottomInset() const { return m_bottomInset; }
+    void setBottomInset(int value);
+
+    Q_INVOKABLE void submit(const QString &word);
+    Q_INVOKABLE void rerender();
+    Q_INVOKABLE void welcome();
+
+signals:
+    void queryChanged();
+    void currentWordChanged();
+    void modeChanged();
+    void suggestionsChanged();
+    void searched(const QString &word);
+    void pageHtmlChanged();
+    void insetsChanged();
+
+private:
+    void rebuildSuggestions();
+    void buildPage();
+
+    DictLibrary *m_library = nullptr;
+    AquaTheme *m_theme = nullptr;
+    QString m_query;
+    QString m_currentWord;
+    int m_mode = 0;
+    QStringList m_suggestions;
+    QString m_html;
+    QVariantList m_sectionNames;
+    int m_topInset = 110;
+    int m_bottomInset = 60;
+};

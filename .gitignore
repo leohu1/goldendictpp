@@ -1,0 +1,16 @@
+# Aqua shell build artifacts
+build/
+build-*/
+.qt/
+.tools/
+.edge-tmp/
+*.user
+CMakeUserPresets.json
+
+# IDE build trees
+cmake-build-*/
+dist/
+
+# IDE / logs
+.idea/
+*.log

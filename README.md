@@ -2,7 +2,7 @@
 
 以 [goldendict-ng](https://github.com/xiaoyifang/goldendict-ng) 为功能基线、遵循 Apple 设计语言（HIG）的现代化词典外壳。方案见 [`docs/design-proposal.md`](docs/design-proposal.md)，视觉稿见 [`mockup/index.html`](mockup/index.html)。
 
-**状态**：M0 词典引擎 ✅ · M1 壳骨架 ✅ · M2 材质/主题/无边框 ✅ · M3 列表 ✅ · M4 取词浮窗 🔶 · M5 设置窗口 ✅ · M6 打包/全文/MDX 待做。
+**状态**：M0 词典引擎 ✅ · M1 壳骨架 ✅ · M2 材质/主题 ✅ · M3 词典栏/历史/收藏 ✅ · M4 取词浮窗 ✅（含 Ctrl+C+C 与可配置热键） · M5 设置窗口 ✅ · M6 全文/翻译/发音 ✅ · M7 发布 🔶（dist 可用，安装包/i18n 待做）。
 
 ![浅色](docs/screenshots/aqua-m3-light.png)
 ![深色](docs/screenshots/aqua-m3-dark.png)
@@ -130,11 +130,11 @@ $env:AQUA_SHOT_PAGE="dicts"        # 设置窗口直接打开词典库页
 
 | 里程碑 | 状态 | 备注 |
 |---|---|---|
-| M0 词典引擎 | ✅ | gdcore（goldendict-ng）：36 本 / 1236 万词条 / 0 错误；MDD 资源经 `bres://` |
+| M0 词典引擎 | ✅ | gdcore（goldendict-ng）：36 本 / 12,361,403 词条 / 0 错误；MDD 图片/样式内联 data URI，音频走播放器 |
 | M1 壳骨架 | ✅ | 统一工具栏 / 侧栏 / 文章区 / 主题 / 快捷键 |
 | M2 材质与主题 | ✅ | 玻璃条 + 降级、系统强调色、无边框 + 原生缩放、设置持久化 |
-| M3 词典栏·收藏·历史 | 🔶 | 启停/搜索/统计/错误提示可用；历史已持久化并支持前进后退；待分组、Chip 拖拽/solo |
-| M4 取词浮窗 | ✅ | 浮窗 + 剪贴板划词 + 自动隐藏 + 全局热键 Ctrl+Alt+Q（默认关闭，需在设置开启） |
+| M3 词典栏·收藏·历史 | ✅ | 启停/搜索/统计；分组过滤；Chip 拖拽排序（C++ 命中测试）+ 右键菜单；历史/收藏单条删除·清空·Markdown 导出（收藏已持久化） |
+| M4 取词浮窗 | ✅ | 浮窗 + 剪贴板划词 + Ctrl+C+C 连按取词（默认关）+ 可配置全局热键（默认 Ctrl+Alt+Q）+ 自动隐藏（默认关） |
 | M5 设置窗口 | ✅ | 五页（外观/词典库/取词/快捷键/关于） |
 | M6 全文·翻译·发音 | ✅ | 全文（Xapian）、翻译（离线逐词释义）、发音（QAudioDecoder→QAudioSink）均可用 |
 | M7 发布 | 🔶 | dist 自包含可用；安装包/i18n 未做 |

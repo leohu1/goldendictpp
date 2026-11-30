@@ -18,13 +18,17 @@ Item {
     // is being dragged: refreshing a live ShaderEffectSource every frame made the
     // clipped bar flicker.
     property bool suspendLive: false
+    // While the user drags (resize / reorder) fall back to a flat tint: a live
+    // blurred snapshot of a WebEngine view cannot be recomputed every frame
+    // without visible flicker.
+    property bool forceFlat: false
 
     clip: true
 
     // ---- fallback: flat tint ----
     Rectangle {
         anchors.fill: parent
-        visible: !bar.materials
+        visible: !bar.materials || bar.forceFlat
         color: bar.tint
     }
 
@@ -33,7 +37,7 @@ Item {
         id: snapshot
         anchors.fill: parent
         visible: false
-        live: bar.materials && !bar.suspendLive
+        live: bar.materials && !bar.suspendLive && !bar.forceFlat
         sourceItem: bar.source
         sourceRect: {
             if (!bar.materials || bar.source === null || !bar.window)
@@ -45,7 +49,7 @@ Item {
 
     MultiEffect {
         anchors.fill: parent
-        visible: bar.materials
+        visible: bar.materials && !bar.forceFlat
         source: snapshot
         blurEnabled: true
         blur: bar.blurAmount
@@ -57,13 +61,13 @@ Item {
     // ---- tint + top highlight, macOS material style ----
     Rectangle {
         anchors.fill: parent
-        visible: bar.materials
+        visible: bar.materials && !bar.forceFlat
         color: Qt.alpha(bar.tint, 0.58)
     }
 
     Rectangle {
         anchors.top: parent.top
-        visible: bar.materials
+        visible: bar.materials && !bar.forceFlat
         width: parent.width
         height: 1
         color: Qt.rgba(1, 1, 1, Theme.dark ? 0.06 : 0.55)

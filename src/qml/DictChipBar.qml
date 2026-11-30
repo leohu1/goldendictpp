@@ -12,6 +12,9 @@ GlassBar {
     property int expandedHeight: aqua.dictBarExpandedHeight
     property bool resizing: resizeHandle.pressed
     property bool chipDragging: false
+    property int dragIndex: -1
+    property int dropIndex: -1
+    property real dropX: 0
     // Height being dragged right now (not persisted until release, so the INI is
     // not rewritten on every mouse move).
     property int liveHeight: -1
@@ -21,8 +24,9 @@ GlassBar {
     implicitHeight: liveHeight > 0 ? liveHeight : (expanded ? expandedHeight : collapsedHeight)
     clip: true
 
-    // Freeze the blurred backdrop while the bar geometry or chips move.
+    // Freeze / flatten the blurred backdrop while the bar geometry or chips move.
     suspendLive: resizing || chipDragging
+    forceFlat: resizing || chipDragging
 
     Behavior on implicitHeight {
         enabled: !bar.resizing && !bar.chipDragging
@@ -76,6 +80,19 @@ GlassBar {
         }
     }
 
+    // Insertion marker shown while a chip is being dragged (the model is only
+    // reordered on release, so chips no longer jump on every mouse move).
+    Rectangle {
+        id: dropMarker
+        visible: bar.dragIndex >= 0 && bar.dropIndex >= 0
+        x: bar.dropX - width / 2
+        y: 6
+        width: 3
+        height: bar.height - 12
+        radius: 1.5
+        color: Theme.accent
+    }
+
     Text {
         id: barLabel
         anchors.left: parent.left
@@ -110,7 +127,7 @@ GlassBar {
 
                 width: chip.implicitWidth
                 height: chip.implicitHeight
-                opacity: chipDrag.active ? 0.65 : 1
+                opacity: (bar.dragIndex >= 0 && bar.dragIndex === index) ? 0.35 : 1
 
                 DictChip {
                     id: chip
@@ -121,8 +138,9 @@ GlassBar {
                     onClicked: dictList.toggle(chipHost.index)
                 }
 
-                // Drag horizontally to reorder; the model is updated live so the
-                // Flow re-lays out and the order is persisted by DictLibrary.
+                // Drag horizontally to reorder. The list is only changed on
+                // release; during the drag we just move an insertion marker,
+                // which avoids the "chips jumping on every pixel" flicker.
                 DragHandler {
                     id: chipDrag
                     target: null
@@ -130,35 +148,44 @@ GlassBar {
                     yAxis.enabled: false
                     dragThreshold: 8
 
-                    property int draggedIndex: -1
-
-                    onActiveChanged: {
-                        draggedIndex = active ? chipHost.index : -1;
-                        bar.chipDragging = active;
-                    }
-                    onCentroidChanged: {
-                        if (!active || draggedIndex < 0)
-                            return;
+                    function computeDrop() {
                         const p = chipHost.mapToItem(chipsFlow, centroid.position.x, 0);
-                        let target = draggedIndex;
                         let best = Number.MAX_VALUE;
+                        let idx = chipHost.index;
+                        let gapX = chipHost.x;
                         for (let i = 0; i < chipsFlow.children.length; ++i) {
                             const c = chipsFlow.children[i];
-                            if (!c.visible || c === chipHost)
+                            if (!c.visible)
                                 continue;
                             const mid = c.x + c.width / 2;
                             const d = Math.abs(p.x - mid);
                             if (d < best) {
                                 best = d;
-                                target = c.index;
+                                idx = c.index;
+                                gapX = (p.x < mid) ? c.x : (c.x + c.width);
                             }
                         }
-                        if (p.x < 0)
-                            target = 0;
-                        if (target !== draggedIndex && target >= 0) {
-                            dictList.moveDictionary(draggedIndex, target);
-                            draggedIndex = target;
+                        bar.dropIndex = idx;
+                        bar.dropX = gapX;
+                    }
+
+                    onActiveChanged: {
+                        bar.chipDragging = active;
+                        if (active) {
+                            bar.dragIndex = chipHost.index;
+                            bar.dropIndex = chipHost.index;
+                            bar.dropX = chipHost.x;
+                        } else {
+                            if (bar.dragIndex >= 0 && bar.dropIndex >= 0
+                                    && bar.dragIndex !== bar.dropIndex)
+                                dictList.moveDictionary(bar.dragIndex, bar.dropIndex);
+                            bar.dragIndex = -1;
+                            bar.dropIndex = -1;
                         }
+                    }
+                    onCentroidChanged: {
+                        if (active)
+                            computeDrop();
                     }
                 }
             }

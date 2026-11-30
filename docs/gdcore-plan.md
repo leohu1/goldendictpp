@@ -173,3 +173,32 @@ target_link_libraries(gdcore PUBLIC Qt6::Core Qt6::Gui Qt6::Network ZLIB::ZLIB)
 - `makeGdcoreSources()` 目前只启用 **Mdx::makeDictionaries**（P1 目标）；其余格式工厂签名各异待对齐。
 - 剩余 1 处编译问题：`Dictionary::Class::getName()/getDescription()` 的返回类型判断
   （QString vs std::string 的转换在 MSVC 下报 C2446/C2664 自相矛盾，需直接看头文件声明确认）。
+
+## 16. 计划复核（对照实际进展重排）
+
+### 已完成（可交付）
+| 项 | 证据 |
+|---|---|
+| 自研 5 格式引擎 | F:\DICT 41 本词典加载、297,018 词条、0 错误 |
+| QML 壳 + 玻璃材质 + 无边框 | 深浅色截图 + 像素校验 |
+| 设置窗口五页 + 词典管理 | 截图 + FolderDialog URL 归一化修复 |
+| 取词浮窗 + 剪贴板划词 | 实现 + 截图 |
+| 打包部署（windeployqt / dist） | 无 PATH 运行通过 |
+| GPLv3 合规 | LICENSE + README |
+| **上游 goldendict-ng 可构建** | 233/233，产出 goldendict.exe + gdcore.lib(66.5MB) |
+| **上游引擎可加载真实词典** | link test：事物异名录 6266 词条 |
+
+### 待完成（按价值/风险重排）
+1. **P0 适配层收尾**（半天）：确认 `Dictionary::Class::getName()/getDescription()` 返回类型 → `adapter_test` 跑通"苹果"取词 → 这是 P1 三项（MDX 增强/MDD 资源/EPWING）的前置。
+2. **P1 gdcore 接入主程序**：`formatregistry` 双轨（gdcore 优先、自研回退）；CMake 引入 gdcore.lib + vcpkg 路径 + DLL 部署；`AQUA_DIAG` 对拍 35 本 MDX。
+3. **P1 MDD 图片/发音**：gdcore 已实现 resource 请求，接入后通过自定义 URL scheme 输出到 WebEngine。
+4. **P1 历史导航 + 持久化**：与 gdcore 无关，可并行（工作量小，1 天内）。
+5. **P2 全文搜索/翻译模式**：gdcore 自带 xapian 全文（`getSearchResults`），接入成本低于自研。
+6. **P2 全局热键**：`RegisterHotKey` + 剪贴板监听已有。
+7. **P3 EPWING/BGL/ZIM/LZO/MDX3**：gdcore 全部支持，接入后顺带获得；优先级取决于你是否有对应词典需求。
+8. **P3 i18n / a11y / 快捷键可编辑**：打磨项。
+
+### 与原计划的偏差与修正
+- 原计划"引入 gdcore 静态库"已证明需用上游构建系统产出（obj 打包不可行），并已完成 66.5MB 库 + 加载验证。
+- 原计划"QtWebEngine 渲染 gdlookup://"目前用自研 HTML 管线；接入 gdcore 后可切换为上游 `ArticleMaker` 输出（保留现有 CSS 注入）。
+- 原 M3/M4/M5 的缺口不变，但 MDD/EPWING 等格式能力可由 gdcore 一次性覆盖，自研解析器降级为回退路径。

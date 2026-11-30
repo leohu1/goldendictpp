@@ -9,6 +9,11 @@
 #include <QBuffer>
 #include <QDirIterator>
 #include <QAudioDevice>
+#include <QAudioFormat>
+#include <QAudioSink>
+#ifdef Q_OS_WIN
+#include <objbase.h>
+#endif
 #include <QMediaDevices>
 #include <QMediaPlayer>
 #include <QUrlQuery>
@@ -1403,4 +1408,148 @@ void DictLibrary::setAudioDevice(const QString &id)
             }
         }
     }
+}
+
+QString DictLibrary::playTestTone()
+{
+    ensureEndpointAudible();
+    // Independent of QMediaPlayer: write PCM straight into a QAudioSink so the
+    // state/error of the endpoint is visible even when media playback is silent.
+    QAudioDevice device = QMediaDevices::defaultAudioOutput();
+    if (!m_audioDeviceId.isEmpty()) {
+        for (const QAudioDevice &dev : QMediaDevices::audioOutputs()) {
+            if (QString::fromUtf8(dev.id()) == m_audioDeviceId) {
+                device = dev;
+                break;
+            }
+        }
+    }
+    if (device.isNull())
+        return QStringLiteral("device=<none> (no audio output available)");
+
+    QAudioFormat format = device.preferredFormat();
+    format.setChannelCount(qMin(2, qMax(1, format.channelCount())));
+    if (format.sampleFormat() != QAudioFormat::Int16
+        && format.sampleFormat() != QAudioFormat::Float)
+        format.setSampleFormat(QAudioFormat::Int16);
+    if (!device.isFormatSupported(format))
+        format = device.preferredFormat();
+
+    const int rate = format.sampleRate() > 0 ? format.sampleRate() : 44100;
+    const int channels = qMax(1, format.channelCount());
+    const int totalFrames = int(rate * 0.7);
+    QByteArray pcm;
+    pcm.resize(totalFrames * channels
+               * (format.sampleFormat() == QAudioFormat::Float ? 4 : 2));
+    const double twoPi = 6.283185307179586;
+    for (int i = 0; i < totalFrames; ++i) {
+        const double t = double(i) / rate;
+        const double env = qMin(1.0, qMin(t / 0.03, (0.7 - t) / 0.05));
+        const double sample = qSin(twoPi * 440.0 * t) * 0.28 * qMax(0.0, env);
+        for (int ch = 0; ch < channels; ++ch) {
+            const int offset = (i * channels + ch)
+                * (format.sampleFormat() == QAudioFormat::Float ? 4 : 2);
+            if (format.sampleFormat() == QAudioFormat::Float) {
+                const float value = float(sample);
+                memcpy(pcm.data() + offset, &value, sizeof(float));
+            } else {
+                const qint16 value = qint16(qBound(-1.0, sample, 1.0) * 32767.0);
+                memcpy(pcm.data() + offset, &value, sizeof(qint16));
+            }
+        }
+    }
+
+    QAudioSink sink(device, format);
+    QBuffer buffer;
+    buffer.setData(pcm);
+    buffer.open(QIODevice::ReadOnly);
+    sink.start(&buffer);
+    // Let the backend actually start before sampling its state.
+    QEventLoop loop;
+    QTimer::singleShot(250, &loop, &QEventLoop::quit);
+    loop.exec();
+    const QString info = QStringLiteral("device=%1 state=%2 error=%3 bytes=%4")
+                             .arg(device.description())
+                             .arg(int(sink.state()))
+                             .arg(int(sink.error()))
+                             .arg(pcm.size());
+    fprintf(stderr, "[audio] tone %s\n", qUtf8Printable(info));
+    fflush(stderr);
+    return info;
+}
+
+#ifdef Q_OS_WIN
+// --- Windows Core Audio endpoint helpers -----------------------------------
+// Qt reports an active sink even when the endpoint is muted or at 0 volume, so
+// the settings' "test sound" also inspects and repairs the endpoint state.
+#include <windows.h>
+#include <mmdeviceapi.h>
+#include <endpointvolume.h>
+
+namespace {
+
+IAudioEndpointVolume *endpointVolumeFor(const QString &deviceId)
+{
+    IMMDeviceEnumerator *enumerator = nullptr;
+    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
+                                __uuidof(IMMDeviceEnumerator),
+                                reinterpret_cast<void **>(&enumerator))))
+        return nullptr;
+    IMMDevice *device = nullptr;
+    HRESULT hr = E_FAIL;
+    if (!deviceId.isEmpty()) {
+        const std::wstring wide = deviceId.toStdWString();
+        hr = enumerator->GetDevice(wide.c_str(), &device);
+    }
+    if (FAILED(hr))
+        hr = enumerator->GetDefaultAudioEndpoint(eRender, eConsole, &device);
+    enumerator->Release();
+    if (FAILED(hr) || !device)
+        return nullptr;
+    IAudioEndpointVolume *volume = nullptr;
+    hr = device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr,
+                          reinterpret_cast<void **>(&volume));
+    device->Release();
+    return FAILED(hr) ? nullptr : volume;
+}
+
+} // namespace
+#endif
+
+QString DictLibrary::audioEndpointStatus() const
+{
+#ifdef Q_OS_WIN
+    IAudioEndpointVolume *volume = endpointVolumeFor(m_audioDeviceId);
+    if (!volume)
+        return QStringLiteral("endpoint=unavailable");
+    BOOL muted = FALSE;
+    float level = 0.0f;
+    volume->GetMute(&muted);
+    volume->GetMasterVolumeLevelScalar(&level);
+    volume->Release();
+    return QStringLiteral("muted=%1 volume=%2").arg(int(muted)).arg(double(level), 0, 'f', 2);
+#else
+    return QStringLiteral("endpoint=unsupported");
+#endif
+}
+
+bool DictLibrary::ensureEndpointAudible()
+{
+#ifdef Q_OS_WIN
+    IAudioEndpointVolume *volume = endpointVolumeFor(m_audioDeviceId);
+    if (!volume)
+        return false;
+    BOOL muted = FALSE;
+    volume->GetMute(&muted);
+    if (muted)
+        volume->SetMute(FALSE, nullptr);
+    float level = 0.0f;
+    volume->GetMasterVolumeLevelScalar(&level);
+    if (level < 0.6f)
+        volume->SetMasterVolumeLevelScalar(0.8f, nullptr);
+    volume->Release();
+    return true;
+#else
+    return false;
+#endif
 }

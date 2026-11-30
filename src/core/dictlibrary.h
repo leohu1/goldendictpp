@@ -124,6 +124,14 @@ public:
     Q_INVOKABLE QString audioDebugInfo() const;
     // [{ id, name, isDefault }] — audio output devices the user can pick from.
     Q_INVOKABLE QVariantList audioDevices() const;
+    // Play a synthesized 440 Hz tone through the selected device and report the
+    // sink state ("device=… state=… error=…"). Used by the settings test button
+    // to prove that the audio endpoint really opens.
+    Q_INVOKABLE QString playTestTone();
+    // Windows endpoint state for the current device: "muted=0 volume=0.80".
+    Q_INVOKABLE QString audioEndpointStatus() const;
+    // Unmute + set 100% volume on the current endpoint (used by the test button).
+    Q_INVOKABLE bool ensureEndpointAudible();
     Q_INVOKABLE void setAudioDevice(const QString &id);
     Q_INVOKABLE QString audioDevice() const;
     // [{ dict: QString, text: QString }] short plain-text glosses for a single
@@ -149,6 +157,8 @@ signals:
     void groupsChanged();
     void activeGroupChanged();
     void countChanged();
+    // Emitted once when the endpoint volume is too low to hear 0.5 s audio.
+    void audioVolumeWarning(const QString &message);
 
 private:
     bool startPlayback(const QByteArray &data);

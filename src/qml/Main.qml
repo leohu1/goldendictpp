@@ -82,6 +82,12 @@ ApplicationWindow {
         onActivated: searchField.inputItem.forceActiveFocus()
     }
     Connections {
+        target: dictList
+        function onAudioVolumeWarning(message) {
+            root.toast(message);
+        }
+    }
+    Connections {
         target: aqua
         function onGlobalHotkeyTriggered(word) {
             scanPopup.openFor(word.length > 0 ? word : lookup.currentWord)

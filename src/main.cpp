@@ -266,6 +266,17 @@ int main(int argc, char *argv[])
         }
     }
 
+    // AQUA_TEST_TONE=1 : play a synthesized tone through the chosen device, then exit.
+    if (qEnvironmentVariableIsSet("AQUA_TEST_TONE")) {
+        fprintf(stdout, "ENDPOINT before %s\n",
+                qUtf8Printable(library.audioEndpointStatus()));
+        fprintf(stdout, "TONE %s\n", qUtf8Printable(library.playTestTone()));
+        fprintf(stdout, "ENDPOINT after %s\n",
+                qUtf8Printable(library.audioEndpointStatus()));
+        fflush(stdout);
+        _exit(0);
+    }
+
     // AQUA_PLAY_WORD=<word> : look up and play the word's pronunciation, then exit.
     if (qEnvironmentVariableIsSet("AQUA_PLAY_WORD")) {
         const QString word = qEnvironmentVariable("AQUA_PLAY_WORD");

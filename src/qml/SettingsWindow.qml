@@ -327,6 +327,38 @@ ApplicationWindow {
                                     dictList.setAudioDevice(model[index].id);
                                 }
                             }
+
+                            Button {
+                                anchors.right: audioDeviceCombo.left
+                                anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: qsTr("测试发音")
+                                onClicked: {
+                                    const tone = dictList.playTestTone();
+                                    const state = dictList.audioEndpointStatus();
+                                    audioTestLabel.text = qsTr("设备：%1\n%2\n%3")
+                                        .arg(dictList.audioDevice().length > 0 ? qsTr("已选择")
+                                                                              : qsTr("系统默认"),
+                                             tone, state);
+                                }
+                            }
+                        }
+
+                        SettingsRow {
+                            label: ""
+                            hint: qsTr("测试发音会临时解除静音并把系统音量调到 80%")
+                            visible: audioTestLabel.text.length > 0
+
+                            Text {
+                                id: audioTestLabel
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                font.family: "Consolas"
+                                font.pixelSize: 11
+                                color: Theme.label2
+                                text: ""
+                            }
                         }
                         SettingsRow {
                             label: qsTr("侧栏宽度")

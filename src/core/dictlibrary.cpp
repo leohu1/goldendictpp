@@ -1134,6 +1134,11 @@ bool DictLibrary::playArticleSound(const QString &url)
                 break;
         }
     }
+    if (data.isEmpty()) {
+        emit audioPlaybackFailed(QStringLiteral(
+            "这本词典没有附带该音节的音频数据（可能缺少 Sound.mdd）"));
+        return false;
+    }
     return startPlayback(data);
 }
 

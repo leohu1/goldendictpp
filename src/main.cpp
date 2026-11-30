@@ -190,6 +190,15 @@ int main(int argc, char *argv[])
     if (engine.rootObjects().isEmpty())
         return 2;
 
+    // AQUA_WORD=词条 : look this word up on startup (used by the smoke tests,
+    // which have no way to type into the search field).
+    if (qEnvironmentVariableIsSet("AQUA_WORD")) {
+        const QString word = qEnvironmentVariable("AQUA_WORD");
+        QTimer::singleShot(300, &lookup, [&lookup, word] {
+            lookup.submit(word);
+        });
+    }
+
     if (qEnvironmentVariableIsSet("AQUA_SHOT")) {
         auto *mainWindow = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
         if (!mainWindow)

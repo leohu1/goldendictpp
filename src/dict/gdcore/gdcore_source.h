@@ -1,15 +1,19 @@
-// gdcore 适配层（草案）：把上游 Dictionary::Class 包装成我们的 DictSource。
-// 依赖上游头文件与 gdcore.lib；待主项目 CMake 引入后启用。
+// gdcore 适配层：把 goldendict-ng 的 Dictionary::Class 包装成我们的 DictSource。
+// 需要 gdcore.lib（上游构建产物）与上游头文件，编译由 CMake 的
+// GDPP_WITH_GDCCORE 选项开启。
 #pragma once
+
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "dict/dictsource.h"
 
-class DictionaryClassSource; // pimpl，避免主项目 include 上游头
-
-// 用 goldendict-ng 的工厂扫描一组词典文件（mdx / ifo / dsl / xdxf / dictd 由上游分发）。
-// indicesDir 用于上游的索引缓存（.idx）。
+// 用 goldendict-ng 的工厂批量接管一组词典文件（由上游按后缀分发格式）。
+// indicesDir 是上游索引缓存目录（.idx），为空时使用应用数据目录。
 std::vector<std::shared_ptr<DictSource>> makeGdcoreSources(const std::vector<std::string> &files,
                                                            const std::string &indicesDir);
+
+// 打开单个词典文件（formatregistry 优先路径）。失败返回 nullptr 并写 error，
+// 调用方应回退到内置解析器。
+std::shared_ptr<DictSource> openGdcore(const QString &path, QString *error);

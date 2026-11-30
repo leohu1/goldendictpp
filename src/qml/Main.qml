@@ -175,12 +175,12 @@ ApplicationWindow {
                 Popup {
                     id: tocPopup
                     x: parent.width - 230
-                    y: parent.height - lookup.sectionNames.length * 34 - 34 - dictBar.height - 8
+                    y: parent.height - height - dictBar.height - 14
                     width: 210
-                    height: lookup.sectionNames.length * 34 + 12
                     padding: 6
                     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-                    visible: lookup.sectionNames.length > 0
+                    // 仅在用户点击目录按钮时打开；高度超出屏幕时限制可滚动区域
+                    height: Math.min(parent.height - 120, lookup.sectionNames.length * 34 + 12)
 
                     background: Rectangle {
                         color: Theme.surface1

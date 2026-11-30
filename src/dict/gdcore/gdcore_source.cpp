@@ -1,6 +1,8 @@
 #include "gdcore_source.h"
 
 #include <QCoreApplication>
+#include <QDir>
+#include <QStandardPaths>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <string>
@@ -154,4 +156,23 @@ std::vector<std::shared_ptr<DictSource>> makeGdcoreSources(const std::vector<std
     if (!mdx.empty())
         collect(Mdx::makeDictionaries(mdx, indicesDir, init));
     return sources;
+}
+
+std::shared_ptr<DictSource> openGdcore(const QString &path, QString *error)
+{
+    QString indexDir =
+        QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
+        + QStringLiteral("/gdcore-index");
+    QDir().mkpath(indexDir);
+    try {
+        auto sources = makeGdcoreSources({path.toStdString()}, indexDir.toStdString());
+        if (!sources.empty())
+            return sources.front();
+        if (error)
+            *error = QStringLiteral("gdcore 未返回词典对象");
+    } catch (const std::exception &e) {
+        if (error)
+            *error = QString::fromUtf8(e.what());
+    }
+    return nullptr;
 }

@@ -1,5 +1,9 @@
 #include "formatregistry.h"
 
+#ifdef GDPP_WITH_GDCCORE
+#include "gdcore/gdcore_source.h"
+#endif
+
 #include <QFileInfo>
 
 #include "dictd/dictd.h"
@@ -86,6 +90,19 @@ std::shared_ptr<DictSource> open(const QString &path, QString *error, QString *f
     const QString suffix = QFileInfo(path).suffix().toLower();
     if (formatId)
         formatId->clear();
+
+#ifdef GDPP_WITH_GDCCORE
+    // Prefer the upstream (goldendict-ng) engine: it understands MDD resources,
+    // LZO-compressed MDX, BGL, EPWING, ZIM … Fall back to the built-in parsers
+    // below when it refuses a file.
+    {
+        QString gdError;
+        if (auto gd = openGdcore(path, &gdError))
+            return gd;
+        if (error && gdError.isEmpty())
+            *error = gdError;
+    }
+#endif
 
     if (suffix == QLatin1String("ifo")) {
         auto source = std::make_shared<StardictSource>();

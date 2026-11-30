@@ -73,6 +73,66 @@ if(WIN32)
 endif()
 
 # =====================================================================
+# Optional: goldendict-ng engine (gdcore.lib)
+#   Build it first (docs/gdcore-plan.md):
+#     cmake --build build-upstream --target gdcore
+#   Then configure this project with -DGDPP_WITH_GDCCORE=ON. MDX/BGL/DSL/…
+#   are then served by the upstream engine; the built-in parsers stay as
+#   fallback when gdcore fails to load a file.
+# =====================================================================
+option(GDPP_WITH_GDCCORE "Use goldendict-ng engine (../build-upstream/gdcore.lib)" OFF)
+
+if(GDPP_WITH_GDCCORE)
+    set(GD_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/goldendict-ng")
+    set(GD_BUILD "${CMAKE_CURRENT_SOURCE_DIR}/build-upstream")
+    set(VCPKG_EXPORT
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/_deps/vcpkg-export/goldendict-ng-vcpkg-export")
+
+    if(NOT EXISTS "${GD_BUILD}/gdcore.lib")
+        message(FATAL_ERROR
+            "gdcore.lib not found at ${GD_BUILD}/gdcore.lib.\n"
+            "Build it first: cmake --build build-upstream --target gdcore")
+    endif()
+    if(NOT EXISTS "${VCPKG_EXPORT}/installed/x64-windows")
+        message(FATAL_ERROR "vcpkg export missing: ${VCPKG_EXPORT}")
+    endif()
+
+    find_package(Qt6 REQUIRED COMPONENTS Network Concurrent Xml Svg Multimedia
+                                         WebEngineWidgets Core5Compat)
+
+    target_sources(goldendictpp PRIVATE
+        src/dict/gdcore/gdcore_source.h
+        src/dict/gdcore/gdcore_source.cpp)
+
+    target_include_directories(goldendictpp PRIVATE
+        "${GD_ROOT}/src"
+        "${GD_ROOT}/src/common"
+        "${GD_BUILD}/goldendict_autogen/include"
+        "${VCPKG_EXPORT}/installed/x64-windows/include")
+
+    target_compile_definitions(goldendictpp PRIVATE GDPP_WITH_GDCCORE)
+
+    file(GLOB VCPKG_LIBS "${VCPKG_EXPORT}/installed/x64-windows/lib/*.lib")
+
+    target_link_libraries(goldendictpp PRIVATE
+        "${GD_BUILD}/gdcore.lib"
+        "${GD_BUILD}/thirdparty/eb/eb.lib"
+        ${VCPKG_LIBS}
+        Qt6::Network Qt6::Concurrent Qt6::Xml Qt6::Svg Qt6::Multimedia
+        Qt6::WebEngineCore Qt6::WebEngineWidgets Qt6::Core5Compat)
+
+    # Runtime DLLs used by the upstream engine (xapian, opencc, eb, …).
+    add_custom_command(TARGET goldendictpp POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory
+                "${VCPKG_EXPORT}/installed/x64-windows/bin"
+                "$<TARGET_FILE_DIR:goldendictpp>"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "${GD_BUILD}/goldendict/eb.dll"
+                "$<TARGET_FILE_DIR:goldendictpp>"
+        COMMENT "deploying gdcore runtime DLLs")
+endif()
+
+# =====================================================================
 # Runtime deployment
 #   * GDPP_DEPLOY_RUNTIME=ON  -> windeployqt runs after every build, so
 #     build/<cfg>/goldendictpp.exe runs without Qt on PATH (first run copies

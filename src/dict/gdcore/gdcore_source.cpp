@@ -2,14 +2,17 @@
 
 #include <QCoreApplication>
 #include <QDir>
-#include <QStandardPaths>
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <QFileInfo>
+#include <QHash>
+#include <QStandardPaths>
+
 #include <string>
 #include <vector>
 
-#include "config.hh"
 #include "common/globalbroadcaster.hh"
+#include "config.hh"
 #include "dict/dictionary.hh"
 #include "dict/dictdfiles.hh"
 #include "dict/dsl.hh"
@@ -19,12 +22,81 @@
 
 namespace {
 
+// dictId -> upstream dictionary object, used to serve bres:// resources later.
+QHash<QString, sptr<Dictionary::Class>> &registry()
+{
+    static QHash<QString, sptr<Dictionary::Class>> map;
+    return map;
+}
+
+QString mimeForName(const QString &name)
+{
+    static const QHash<QString, QString> mimeMap = {
+        {QStringLiteral("png"), QStringLiteral("image/png")},
+        {QStringLiteral("jpg"), QStringLiteral("image/jpeg")},
+        {QStringLiteral("jpeg"), QStringLiteral("image/jpeg")},
+        {QStringLiteral("gif"), QStringLiteral("image/gif")},
+        {QStringLiteral("webp"), QStringLiteral("image/webp")},
+        {QStringLiteral("bmp"), QStringLiteral("image/bmp")},
+        {QStringLiteral("svg"), QStringLiteral("image/svg+xml")},
+        {QStringLiteral("css"), QStringLiteral("text/css")},
+        {QStringLiteral("js"), QStringLiteral("application/javascript")},
+        {QStringLiteral("woff"), QStringLiteral("font/woff")},
+        {QStringLiteral("woff2"), QStringLiteral("font/woff2")},
+        {QStringLiteral("ttf"), QStringLiteral("font/ttf")},
+        {QStringLiteral("mp3"), QStringLiteral("audio/mpeg")},
+        {QStringLiteral("ogg"), QStringLiteral("audio/ogg")},
+        {QStringLiteral("wav"), QStringLiteral("audio/wav")},
+    };
+    return mimeMap.value(QFileInfo(name).suffix().toLower(),
+                         QStringLiteral("application/octet-stream"));
+}
+
+// Upstream keeps a process-wide singleton with config/preferences; the
+// dictionary layer dereferences it (Folding/antialias -> ignorePunctuation), so
+// it must exist before the first lookup.
+void ensureGdGlobals()
+{
+    static Config::Class *config = nullptr;
+    if (config)
+        return;
+    config = new Config::Class();
+    try {
+        // setConfig() also loads the host whitelist, which needs a data dir that
+        // a headless host may lack. The pointer is assigned first, so a failure
+        // here is not fatal for lookups.
+        GlobalBroadcaster::instance()->setConfig(config);
+    } catch (const std::exception &e) {
+        fprintf(stderr, "[gdcore] config init warning: %s\n", e.what());
+    }
+}
+
+void waitFor(Dictionary::Request *request)
+{
+    if (!request || request->isFinished())
+        return;
+    QElapsedTimer timer;
+    timer.start();
+    while (!request->isFinished() && timer.elapsed() < 15000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+}
+
 class GdcoreSource : public DictSource
 {
 public:
     explicit GdcoreSource(sptr<Dictionary::Class> dict)
         : m_dict(std::move(dict))
     {
+        if (m_dict) {
+            const QString id = QString::fromStdString(m_dict->getId());
+            if (!id.isEmpty())
+                registry().insert(id, m_dict);
+        }
+    }
+
+    QString key() const override
+    {
+        return m_dict ? QString::fromStdString(m_dict->getId()) : QString();
     }
 
     QString name() const override
@@ -50,14 +122,17 @@ public:
         if (!req)
             return out;
         waitFor(req.get());
-        for (const auto &match : req->getAllMatches()) {
+        const auto &matches = req->getAllMatches();
+        for (const auto &match : matches) {
             auto article = m_dict->getArticle(match.word, {});
             if (!article)
                 continue;
             waitFor(article.get());
             const auto &raw = article->getFullData();
-            const QString html = QString::fromUtf8(raw.data(), int(raw.size()));
-            out.append({QString::fromStdU32String(match.word), html});
+            if (raw.empty())
+                continue;
+            out.append({QString::fromStdU32String(match.word),
+                        QString::fromUtf8(raw.data(), int(raw.size()))});
         }
         return out;
     }
@@ -79,49 +154,28 @@ public:
         return out;
     }
 
-private:
-    static void waitFor(Dictionary::Request *request)
+    QByteArray resource(const QString &name) const override
     {
-        if (!request || request->isFinished())
-            return;
-        // Spin with processEvents: a nested QEventLoop here re-enters Qt from a
-        // thread that upstream expects to own the request, which crashed MDX.
-        QElapsedTimer timer;
-        timer.start();
-        while (!request->isFinished() && timer.elapsed() < 15000)
-            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        if (!m_dict)
+            return {};
+        auto req = m_dict->getResource(name.toStdString());
+        if (!req)
+            return {};
+        waitFor(req.get());
+        const auto &raw = req->getFullData();
+        if (raw.empty())
+            return {};
+        return QByteArray(raw.data(), int(raw.size()));
     }
 
+private:
     sptr<Dictionary::Class> m_dict;
 };
 
 } // namespace
 
-namespace {
-
-// Upstream keeps a process-wide singleton with the config/preferences; the
-// dictionary layer dereferences it (e.g. Folding/antialias -> ignorePunctuation),
-// so it must exist before any lookup.
-void ensureGdGlobals()
-{
-    static Config::Class *config = nullptr;
-    if (config)
-        return;
-    config = new Config::Class();
-    try {
-        // setConfig() also loads the host whitelist, which needs a data dir that
-        // a headless host may not have; the config pointer is assigned first, so
-        // a failure here is non-fatal for lookups.
-        GlobalBroadcaster::instance()->setConfig(config);
-    } catch (const std::exception &e) {
-        fprintf(stderr, "[gdcore] config init warning: %s\n", e.what());
-    }
-}
-
-} // namespace
-
 std::vector<std::shared_ptr<DictSource>> makeGdcoreSources(const std::vector<std::string> &files,
-                                                          const std::string &indicesDir)
+                                                           const std::string &indicesDir)
 {
     ensureGdGlobals();
     std::vector<std::shared_ptr<DictSource>> sources;
@@ -132,35 +186,33 @@ std::vector<std::shared_ptr<DictSource>> makeGdcoreSources(const std::vector<std
         void loadingDictionary(const std::string &) noexcept override {}
     } init;
 
-    std::vector<std::string> mdx, ifo, dsl, xdxf, dictd;
+    std::vector<std::string> mdx, others;
     for (const auto &f : files) {
         const auto dot = f.find_last_of('.');
         const std::string ext = dot == std::string::npos ? std::string() : f.substr(dot + 1);
         if (ext == "mdx")
             mdx.push_back(f);
-        else if (ext == "ifo")
-            ifo.push_back(f);
-        else if (ext == "dsl")
-            dsl.push_back(f);
-        else if (ext == "xdxf")
-            xdxf.push_back(f);
-        else if (ext == "index")
-            dictd.push_back(f);
+        else
+            others.push_back(f);
     }
 
-    auto collect = [&](auto dicts) {
+    auto collect = [&sources](auto dicts) {
         for (auto &d : dicts)
             sources.push_back(std::make_shared<GdcoreSource>(d));
     };
-    // 目前只接 MDX（P1 目标）；stardict/dsl/xdxf/dictd 的工厂签名待逐个对齐
+
     if (!mdx.empty())
         collect(Mdx::makeDictionaries(mdx, indicesDir, init));
+
+    // Other formats keep using our built-in parsers for now: their factories have
+    // different signatures (some need no index dir) and need per-format wiring.
+    Q_UNUSED(others);
     return sources;
 }
 
 std::shared_ptr<DictSource> openGdcore(const QString &path, QString *error)
 {
-    QString indexDir =
+    const QString indexDir =
         QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
         + QStringLiteral("/gdcore-index");
     QDir().mkpath(indexDir);
@@ -175,4 +227,20 @@ std::shared_ptr<DictSource> openGdcore(const QString &path, QString *error)
             *error = QString::fromUtf8(e.what());
     }
     return nullptr;
+}
+
+QByteArray gdcoreResource(const QString &dictId, const QString &name, QString *mime)
+{
+    const auto it = registry().constFind(dictId);
+    if (it == registry().constEnd())
+        return {};
+    auto req = it.value()->getResource(name.toStdString());
+    if (!req)
+        return {};
+    const auto &raw = req->getFullData();
+    if (raw.empty())
+        return {};
+    if (mime)
+        *mime = mimeForName(name);
+    return QByteArray(raw.data(), int(raw.size()));
 }

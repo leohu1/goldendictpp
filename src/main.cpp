@@ -16,6 +16,12 @@
 #include "bridge/historycontroller.h"
 #include "bridge/lookupcontroller.h"
 #include "bridge/settingspath.h"
+
+#ifdef GDPP_WITH_GDCCORE
+#include <QQuickWebEngineProfile>
+#include <QWebEngineUrlScheme>
+#include "dict/gdcore/bres_scheme_handler.h"
+#endif
 #include "core/dictlibrary.h"
 #include "dict/mdict/mdict.h"
 
@@ -110,6 +116,18 @@ int main(int argc, char *argv[])
     }
 
 #ifdef GDPP_WITH_WEBENGINE
+#ifdef GDPP_WITH_GDCCORE
+    // Articles reference bres://<dictId>/... for MDD pictures, styles and scripts.
+    {
+        QWebEngineUrlScheme bres(QByteArrayLiteral("bres"));
+        bres.setSyntax(QWebEngineUrlScheme::Syntax::HostAndPort);
+        bres.setDefaultPort(0);
+        bres.setFlags(QWebEngineUrlScheme::SecureScheme
+                      | QWebEngineUrlScheme::LocalAccessAllowed
+                      | QWebEngineUrlScheme::ContentSecurityPolicyIgnored);
+        QWebEngineUrlScheme::registerScheme(bres);
+    }
+#endif
     QtWebEngineQuick::initialize();
 #endif
 
@@ -189,6 +207,21 @@ int main(int argc, char *argv[])
     engine.loadFromModule("Aqua", "Main");
     if (engine.rootObjects().isEmpty())
         return 2;
+
+#ifdef GDPP_WITH_GDCCORE
+    if (auto *profile = QQuickWebEngineProfile::defaultProfile())
+        profile->installUrlSchemeHandler("bres", new BresSchemeHandler(profile));
+#endif
+
+    // AQUA_DUMP_HTML=<file> : write the last rendered article HTML for debugging.
+    if (qEnvironmentVariableIsSet("AQUA_DUMP_HTML")) {
+        const QString dumpPath = qEnvironmentVariable("AQUA_DUMP_HTML");
+        QObject::connect(&lookup, &LookupController::pageHtmlChanged, &lookup, [&lookup, dumpPath] {
+            QFile f(dumpPath);
+            if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                f.write(lookup.pageHtml().toUtf8());
+        });
+    }
 
     // AQUA_WORD=词条 : look this word up on startup (used by the smoke tests,
     // which have no way to type into the search field).

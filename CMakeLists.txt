@@ -102,7 +102,9 @@ if(GDPP_WITH_GDCCORE)
 
     target_sources(goldendictpp PRIVATE
         src/dict/gdcore/gdcore_source.h
-        src/dict/gdcore/gdcore_source.cpp)
+        src/dict/gdcore/gdcore_source.cpp
+        src/dict/gdcore/bres_scheme_handler.h
+        src/dict/gdcore/bres_scheme_handler.cpp)
 
     target_include_directories(goldendictpp PRIVATE
         "${GD_ROOT}/src"

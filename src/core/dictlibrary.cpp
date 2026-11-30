@@ -3,8 +3,10 @@
 
 #include <QDesktopServices>
 #include <QDir>
+#include <QHash>
 #include <QDirIterator>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QUrl>
 
@@ -15,6 +17,53 @@
 namespace {
 
 const char *const kColorCycle[] = {"accent", "green", "orange", "purple", "red"};
+
+// MDict 词典把图片/样式放进 .mdd；这里把文章里引用到的资源内联成 data URI，
+// WebEngine 无需自定义 scheme 即可显示（体积小、实现简单）。
+QString inlineArticleResources(const QString &html, const DictSource *source)
+{
+    if (!source)
+        return html;
+    static const QRegularExpression re(
+        QStringLiteral("(src|href)\\s*=\\s*([\"'])([^\"']+)\\2"));
+    static const QHash<QString, QString> mime = {
+        {QStringLiteral("png"), QStringLiteral("image/png")},
+        {QStringLiteral("jpg"), QStringLiteral("image/jpeg")},
+        {QStringLiteral("jpeg"), QStringLiteral("image/jpeg")},
+        {QStringLiteral("gif"), QStringLiteral("image/gif")},
+        {QStringLiteral("webp"), QStringLiteral("image/webp")},
+        {QStringLiteral("bmp"), QStringLiteral("image/bmp")},
+        {QStringLiteral("svg"), QStringLiteral("image/svg+xml")},
+        {QStringLiteral("css"), QStringLiteral("text/css")},
+    };
+
+    QString out;
+    qsizetype last = 0;
+    auto it = re.globalMatch(html);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        const QString url = m.captured(3);
+        if (url.isEmpty() || url.contains(QLatin1String("://")) || url.startsWith(QLatin1String("data:"))
+            || url.startsWith(QLatin1String("entry:")) || url.startsWith(QLatin1String("sound:"))
+            || url.startsWith(QLatin1String("#")) || url.startsWith(QLatin1String("mailto:"))) {
+            continue;
+        }
+        const QString suffix = QFileInfo(url).suffix().toLower();
+        if (!mime.contains(suffix))
+            continue;
+        const QByteArray data = source->resource(url);
+        if (data.isEmpty())
+            continue;
+        const QString uri = QStringLiteral("data:%1;base64,%2")
+                                .arg(mime.value(suffix), QString::fromLatin1(data.toBase64()));
+        out += html.mid(last, m.capturedStart(3) - last) + uri;
+        last = m.capturedEnd(3);
+    }
+    if (last == 0)
+        return html;
+    out += html.mid(last);
+    return out;
+}
 
 QString colorForIndex(int index)
 {
@@ -406,7 +455,7 @@ QVector<ArticleSection> DictLibrary::lookup(const QString &word, int maxPerDict)
             html += QStringLiteral(
                         "<div class=\"hw-row\"><span class=\"hw\" style=\"font-size:24px\">%1</span></div>")
                         .arg(hit.first.toHtmlEscaped());
-            html += hit.second;
+            html += inlineArticleResources(hit.second, d.source.get());
             html += QStringLiteral("<hr style=\"border:0;border-top:1px solid var(--sep);margin:12px 0\">");
         }
         if (html.endsWith(QStringLiteral("<hr style=\"border:0;border-top:1px solid var(--sep);margin:12px 0\">")))

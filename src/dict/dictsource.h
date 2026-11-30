@@ -24,4 +24,16 @@ public:
 
     // Headword prefix suggestions for the search field.
     virtual QStringList suggestions(const QString &prefix, int max) const = 0;
+
+    // Optional: stable per-dictionary id used by custom URL schemes
+    // (e.g. bres://<id>/style.css). Empty when not applicable.
+    virtual QString key() const { return {}; }
+
+    // Optional: embedded resource (picture/audio/css) referenced by an article,
+    // e.g. "pic/apple.png". Empty means "not available".
+    virtual QByteArray resource(const QString &name) const
+    {
+        Q_UNUSED(name);
+        return {};
+    }
 };

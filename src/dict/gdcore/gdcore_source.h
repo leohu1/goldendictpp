@@ -17,3 +17,6 @@ std::vector<std::shared_ptr<DictSource>> makeGdcoreSources(const std::vector<std
 // 打开单个词典文件（formatregistry 优先路径）。失败返回 nullptr 并写 error，
 // 调用方应回退到内置解析器。
 std::shared_ptr<DictSource> openGdcore(const QString &path, QString *error);
+
+// Serves bres://<dictId>/<path> resources (MDD pictures, styles, scripts).
+QByteArray gdcoreResource(const QString &dictId, const QString &name, QString *mime);

@@ -49,10 +49,10 @@
 | 词典分组 | ✅ | 设置里新建/勾选成员；侧栏点分组过滤查询范围（持久化） |
 | 词典 Chip 排序 | ✅ | 横向拖拽改序（C++ 命中测试：QCursor::pos + QQuickItem 矩形，行感知），落点持久化；右键菜单保留作替代 |
 | 词典栏（Chip 栏）高度 | ✅ | 拖栏顶边调整，36–220（展开 60–420），持久化；交互期间关闭毛玻璃防闪 |
-| 收藏 / 生词本 | 🔶 | 可增删，无导出、无清空 |
-| 历史 | ✅ | 持久化 + 前进后退；缺单条删除/清空 |
+| 收藏 / 生词本 | ✅ | 增删、清空、Markdown 导出；已补持久化（之前仅内存） |
+| 历史 | ✅ | 持久化 + 前进后退 + 单条删除/清空/Markdown 导出 |
 | 取词浮窗 | ✅ | 默认关闭；热键固定 Ctrl+Alt+Q |
-| 全局热键可配置 | ⬜ | 硬编码 |
+| 全局热键可配置 | ✅ | 设置 → 取词 → 全局热键（录制对话框），RegisterHotKey 解析 Ctrl/Alt/Shift/Win + 字母/数字/F1–F24 |
 | EPWING（.ebz） | ⬜ | 需先解包为 eb 目录 |
 | ZIM / SLOB | ⬜ | 工厂多一个参数待确认 |
 | i18n / 无障碍 / 快捷键可编辑 | ⬜ | 中文硬编码 |
@@ -84,8 +84,17 @@
 
 ### P1 可用性打磨
 
-4. **取词习惯化**：`Ctrl+C+C`（连按两次复制）触发；热键可在设置里改，冲突时提示。
-5. **历史/收藏管理**：单条删除、清空、导出 Markdown/CSV。
+4. ~~**取词习惯化**~~ ✅ 已完成
+   - `Ctrl+C+C`：`WH_KEYBOARD_LL` 低层键盘钩子检测两次 Ctrl+C（550ms 内），仅在本应用不在前台时触发；
+     设置 → 取词 → 「连按 Ctrl+C 取词」开关（默认关，持久化 `scan/doubleCopy`）
+   - 全局热键可配置：设置 → 取词 → 全局热键「修改」，弹出录制对话框（需含修饰键），
+     冲突时提示且保留原热键；持久化 `scan/hotkey`
+   - 测试钩子：`AQUA_HOTKEY=Ctrl+Alt+J`、`AQUA_DOUBLE_COPY=1`
+5. ~~**历史/收藏管理**~~ ✅ 已完成
+   - 历史：单条删除（行尾 ×）、清空、导出 Markdown
+   - 收藏：单条删除、清空、导出 Markdown；**补齐持久化**（`[favorites] entries`，此前只在内存）
+   - 导出目录多级回退：Documents/AquaExports → AppLocalData → 设置目录/exports（受限环境可用）
+   - 测试钩子：`AQUA_FAV=<词>`、`AQUA_EXPORT=history|favorites`、`AQUA_PAGE=favorites|history`
 6. **发音增强**（可选）：无音频数据时回退系统 TTS 或在线 TTS；发音历史/慢放。
 
 ### P2 检索能力
@@ -125,7 +134,7 @@
 - 个别 MDX 图片资源未命中（名称无扩展名/大小写不一致）
 - 无 MDD 样式的词典（如 Merriam-Webster）排版退化，内容正确
 - 建议下拉按词典顺序拼接，未做跨词典权重
-- 历史/收藏无单条删除与导出
+- ~~历史/收藏无单条删除与导出~~ ✅ 已实现（含 Markdown 导出）；收藏已持久化
 - 大小写/全半角/简繁转换未接入查询
 - 取词弹窗在部分全屏应用上可能不显示（需白名单）
 
@@ -144,3 +153,5 @@
 | `AQUA_SHOT` / `AQUA_SHOT_WINDOW` / `AQUA_SHOT_PAGE` | 无头截图 |
 | `AQUA_CLICK_LINK=前缀` | JS 点击首个匹配链接（自定义 scheme 的 JS 导航不可靠，仅辅助） |
 | `AQUA_DRAG_DEBUG=1` | Chip 拖拽：打印芯片矩形、光标→scene 换算与落点索引 |
+| `AQUA_HOTKEY=<组合>` / `AQUA_DOUBLE_COPY=1` | 设置全局热键 / 开启 Ctrl+C+C |
+| `AQUA_FAV=<词>` / `AQUA_EXPORT=history\|favorites` / `AQUA_PAGE=...` | 收藏、导出、启动页测试 |

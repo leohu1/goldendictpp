@@ -24,6 +24,9 @@ class AquaApp : public QObject
                NOTIFY dictBarHeightChanged)
     Q_PROPERTY(bool scanPopupAutoHide READ scanPopupAutoHide WRITE setScanPopupAutoHide NOTIFY
                    scanPopupAutoHideChanged)
+    Q_PROPERTY(bool doubleCopyEnabled READ doubleCopyEnabled WRITE setDoubleCopyEnabled NOTIFY
+                   doubleCopyEnabledChanged)
+    Q_PROPERTY(QString scanHotkey READ scanHotkey NOTIFY scanHotkeyChanged)
 
 public:
     explicit AquaApp(QObject *parent = nullptr);
@@ -43,6 +46,12 @@ public:
     void setScanPopupEnabled(bool value);
     bool scanPopupAutoHide() const { return m_scanPopupAutoHide; }
     void setScanPopupAutoHide(bool value);
+    bool doubleCopyEnabled() const { return m_doubleCopyEnabled; }
+    void setDoubleCopyEnabled(bool value);
+    QString scanHotkey() const { return m_scanHotkey; }
+    // Re-registers the system-wide hotkey; returns false when the sequence is
+    // invalid or already owned by another application (the old one is restored).
+    Q_INVOKABLE bool setScanHotkey(const QString &sequence);
 
     Q_INVOKABLE void showSettings();
     Q_INVOKABLE void showScanPopup(const QString &word = QString());
@@ -68,6 +77,8 @@ signals:
     void globalHotkeyTriggered(const QString &clipboardWord);
     void scanPopupEnabledChanged();
     void scanPopupAutoHideChanged();
+    void doubleCopyEnabledChanged();
+    void scanHotkeyChanged();
     void settingsRequested();
     void scanPopupRequested(const QString &word);
 
@@ -75,10 +86,15 @@ private:
     int m_dictBarCollapsed = 48;
     int m_dictBarExpanded = 96;
     void onClipboardChanged();
+    // Ctrl+C pressed twice while another app is in the foreground.
+    Q_INVOKABLE void handleDoubleCopy();
+    void setupDoubleCopyMonitor(bool enabled);
 
     QSettings m_settings{aquaSettingsPath(), QSettings::IniFormat};
     QString m_groupName = QStringLiteral("全部词典");
     bool m_scanPopupEnabled = true;
     bool m_scanPopupAutoHide = true;
     QString m_lastClipboardWord;
+    bool m_doubleCopyEnabled = false;
+    QString m_scanHotkey = QStringLiteral("Ctrl+Alt+Q");
 };

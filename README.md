@@ -143,5 +143,5 @@ $env:AQUA_SHOT_PAGE="dicts"        # 设置窗口直接打开词典库页
 - **内置 MDX 解析器不可用**（头/索引解析缺陷，查询恒 0 命中）——已冻结，MDX 一律走 gdcore；见 roadmap 的 D1。
 - MDD 图片/样式已内联；发音已接线（卡片头「▶ 发音」、词条内联 `▶`、Alt+S），词典包不含音频数据时会提示。
 - 词库 / 全文 / 翻译三个 tab 均可用；`全文` 需先在 设置 → 词典库 → 全文索引 建立索引（首次较慢，索引持久保存）；翻译为离线逐词释义（非机器翻译）。
-- 分组、Chip 右键排序、MDD 发音播放（QAudioDecoder→QAudioSink）、翻译 tab 已完成；EPWING/ZIM、i18n 尚未实现。
+- 分组、Chip 拖拽排序、MDD 发音播放（QAudioDecoder→QAudioSink）、翻译 tab、Ctrl+C+C 取词（可配置热键）、历史/收藏管理已完成；EPWING/ZIM、i18n 尚未实现。
 - 大小写/全半角/简繁转换未接入查询（opencc 已编入但未启用）。

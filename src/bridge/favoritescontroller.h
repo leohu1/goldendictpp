@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QSettings>
 #include <QStringList>
 
 struct FavoriteEntry
@@ -29,11 +30,17 @@ public:
     Q_INVOKABLE bool isFavorite(const QString &term) const;
     Q_INVOKABLE void toggle(const QString &term);
     Q_INVOKABLE void clear();
+    Q_INVOKABLE void removeAt(int index);
+    Q_INVOKABLE QString exportToFile() const;
 
 signals:
     void countChanged();
     void changed();
 
 private:
+    void load();
+    void save() const;
+
+    QSettings m_settings;
     QList<FavoriteEntry> m_entries;
 };

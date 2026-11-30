@@ -29,6 +29,10 @@ public:
 
     void add(const QString &term, int hits = 3);
     Q_INVOKABLE void clear();
+    Q_INVOKABLE void removeAt(int index);
+    // Writes the history as Markdown under Documents/AquaExports and returns the
+    // file path (empty on failure).
+    Q_INVOKABLE QString exportToFile() const;
 
 signals:
     void countChanged();

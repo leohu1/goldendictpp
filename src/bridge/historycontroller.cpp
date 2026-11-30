@@ -1,4 +1,8 @@
 #include "historycontroller.h"
+#include <QDir>
+#include <QFile>
+#include <QStandardPaths>
+#include <QTextStream>
 
 #include <QSettings>
 
@@ -114,4 +118,62 @@ void HistoryController::clear()
     endResetModel();
     emit countChanged();
     save();
+}
+
+void HistoryController::removeAt(int index)
+{
+    if (index < 0 || index >= m_entries.size())
+        return;
+    beginRemoveRows(QModelIndex(), index, index);
+    m_entries.removeAt(index);
+    endRemoveRows();
+    emit countChanged();
+    save();
+}
+
+QString HistoryController::exportToFile() const
+{
+    // Documents may be unavailable when the app runs under a restricted profile;
+    // fall back to the app data dir and finally the temp dir.
+    QStringList candidates;
+    const QString docs = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    if (!docs.isEmpty())
+        candidates << docs + QStringLiteral("/AquaExports");
+    const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    if (!appData.isEmpty())
+        candidates << appData + QStringLiteral("/exports");
+    const QString localData = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    if (!localData.isEmpty())
+        candidates << localData + QStringLiteral("/exports");
+    const QString settingsDir = QFileInfo(aquaSettingsPath()).absolutePath();
+    if (!settingsDir.isEmpty())
+        candidates << settingsDir + QStringLiteral("/exports");
+
+    QStringList lines;
+    lines << QStringLiteral("# Aqua 查询历史") << QString();
+    lines << QStringLiteral("- 导出时间：%1")
+                 .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH:mm")));
+    lines << QStringLiteral("- 条目数：%1").arg(m_entries.size()) << QString();
+    for (const HistoryEntry &entry : m_entries) {
+        const QDateTime when = QDateTime::fromSecsSinceEpoch(entry.epoch);
+        lines << QStringLiteral("- %1 · %2 · %3 命中")
+                     .arg(when.toString(QStringLiteral("yyyy-MM-dd HH:mm")), entry.term)
+                     .arg(entry.hits);
+    }
+    const QString text = lines.join(QLatin1Char('\n')) + QLatin1Char('\n');
+
+    for (const QString &dir : candidates) {
+        if (!QDir().mkpath(dir))
+            continue;
+        const QString path = dir + QStringLiteral("/history-%1.md")
+            .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")));
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
+            continue;
+        file.write(text.toUtf8());
+        file.close();
+        return path;
+    }
+    fprintf(stderr, "[export] no writable export directory\n");
+    return QString();
 }

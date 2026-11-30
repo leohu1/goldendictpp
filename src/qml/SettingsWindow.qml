@@ -618,6 +618,43 @@ ApplicationWindow {
                         }
 
                         SettingsRow {
+                            label: qsTr("连按 Ctrl+C 取词")
+                            hint: qsTr("在别的应用里选中文本后连按两次 Ctrl+C 打开取词弹窗")
+
+                            AquaToggle {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                checked: aqua.doubleCopyEnabled
+                                onClicked: aqua.doubleCopyEnabled = checked
+                            }
+                        }
+
+                        SettingsRow {
+                            label: qsTr("全局热键")
+                            hint: qsTr("系统级快捷键，按下即打开取词弹窗")
+
+                            Row {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 8
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: aqua.scanHotkey
+                                    font.family: "Consolas"
+                                    font.pixelSize: 12
+                                    color: Theme.label2
+                                }
+
+                                AquaButton {
+                                    text: qsTr("修改")
+                                    onClicked: capturePopup.open()
+                                }
+                            }
+                        }
+
+                        SettingsRow {
                             label: qsTr("测试")
                             hint: qsTr("用当前词条打开取词弹窗")
 
@@ -632,7 +669,7 @@ ApplicationWindow {
                         Text {
                             width: parent.width
                             topPadding: 6
-                            text: qsTr("说明：剪贴板监听只对本应用不在前台时生效；全局热键（RegisterHotKey）尚未实现。")
+                            text: qsTr("说明：剪贴板监听与 Ctrl+C+C 只在本应用不在前台时生效；全局热键可在上方修改。")
                             font.pixelSize: 12
                             color: Theme.label3
                             wrapMode: Text.Wrap
@@ -973,6 +1010,107 @@ ApplicationWindow {
         }
     }
 
+    // Hotkey capture dialog: press the desired combination (needs a modifier).
+    Popup {
+        id: capturePopup
+        anchors.centerIn: Overlay.overlay
+        width: 360
+        height: 150
+        modal: true
+        padding: 0
+        closePolicy: Popup.CloseOnEscape
+
+        background: Rectangle {
+            radius: 12
+            color: Theme.surface1
+            border.width: 1
+            border.color: Theme.separator
+        }
+
+        onOpened: {
+            captureHint.text = qsTr("按下新的组合键…");
+            captureArea.forceActiveFocus();
+        }
+
+        function keyName(key) {
+            if (key >= Qt.Key_A && key <= Qt.Key_Z)
+                return String.fromCharCode(key);
+            if (key >= Qt.Key_0 && key <= Qt.Key_9)
+                return String.fromCharCode(key);
+            if (key >= Qt.Key_F1 && key <= Qt.Key_F24)
+                return "F" + (key - Qt.Key_F1 + 1);
+            switch (key) {
+            case Qt.Key_Space: return "Space";
+            case Qt.Key_Up: return "Up";
+            case Qt.Key_Down: return "Down";
+            case Qt.Key_Left: return "Left";
+            case Qt.Key_Right: return "Right";
+            case Qt.Key_Home: return "Home";
+            case Qt.Key_End: return "End";
+            }
+            return "";
+        }
+
+        Item {
+            id: captureArea
+            anchors.fill: parent
+            focus: true
+
+            Keys.onPressed: function (event) {
+                event.accepted = true;
+                if (event.key === Qt.Key_Escape) {
+                    capturePopup.close();
+                    return;
+                }
+                const name = capturePopup.keyName(event.key);
+                if (name.length === 0)
+                    return; // modifier-only press, keep waiting
+                const mods = [];
+                if (event.modifiers & Qt.ControlModifier)
+                    mods.push("Ctrl");
+                if (event.modifiers & Qt.AltModifier)
+                    mods.push("Alt");
+                if (event.modifiers & Qt.ShiftModifier)
+                    mods.push("Shift");
+                if (event.modifiers & Qt.MetaModifier)
+                    mods.push("Win");
+                if (mods.length === 0) {
+                    captureHint.text = qsTr("请至少包含一个修饰键（Ctrl/Alt/Shift/Win）");
+                    return;
+                }
+                const sequence = mods.join("+") + "+" + name;
+                if (aqua.setScanHotkey(sequence)) {
+                    capturePopup.close();
+                } else {
+                    captureHint.text = qsTr("%1 无效或已被占用").arg(sequence);
+                }
+            }
+
+            Column {
+                anchors.fill: parent
+                anchors.margins: 18
+                spacing: 10
+
+                Text {
+                    text: qsTr("设置全局热键")
+                    font.pixelSize: 14
+                    font.weight: Font.DemiBold
+                    color: Theme.label
+                }
+                Text {
+                    text: qsTr("当前：%1").arg(aqua.scanHotkey)
+                    font.pixelSize: 12
+                    color: Theme.label2
+                }
+                Text {
+                    id: captureHint
+                    text: qsTr("按下新的组合键…")
+                    font.pixelSize: 12
+                    color: Theme.label3
+                }
+            }
+        }
+    }
     component AquaButton: Button {
         id: btnRoot
 

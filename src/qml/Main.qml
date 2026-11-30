@@ -55,6 +55,11 @@ ApplicationWindow {
     Component.onCompleted: {
         // Reserve room for the floating glass chrome (toolbar + breadcrumb).
         root.applyInsets();
+        if (typeof initialPage !== "undefined" && initialPage.length > 0) {
+            root.page = initialPage;
+            sidebar.currentPage = (initialPage === "favorites") ? 1
+                                : (initialPage === "history" ? 2 : 0);
+        }
         lookup.bottomInset = dictBar.height + 16;
         aqua.applyNativeChrome(root, Theme.dark);
     }
@@ -405,12 +410,50 @@ ApplicationWindow {
                     color: Theme.label3
                 }
 
+                Row {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.leftMargin: 28
+                    anchors.rightMargin: 28
+                    anchors.top: parent.top
+                    anchors.topMargin: root.toolbarH + root.crumbH + 8
+                    height: 24
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: qsTr("查询历史 · %1 条").arg(history.count)
+                        font.pixelSize: 12
+                        color: Theme.label3
+                    }
+                    Item { width: parent.width - 220; height: 1 }
+                    LinkButton {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: qsTr("导出")
+                        onClicked: {
+                            const path = history.exportToFile();
+                            root.toast(path.length > 0 ? qsTr("已导出：%1").arg(path)
+                                                       : qsTr("导出失败"));
+                        }
+                    }
+                    Item { width: 12; height: 1 }
+                    LinkButton {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: qsTr("清空")
+                        danger: true
+                        enabled: history.count > 0
+                        onClicked: {
+                            history.clear();
+                            root.toast(qsTr("已清空查询历史"));
+                        }
+                    }
+                }
+
                 ListView {
                     id: historyList
                     anchors.fill: parent
                     anchors.leftMargin: 28
                     anchors.rightMargin: 28
-                    anchors.topMargin: root.toolbarH + root.crumbH + 20
+                    anchors.topMargin: root.toolbarH + root.crumbH + 40
                     anchors.bottomMargin: dictBar.height + 14
                     clip: true
                     model: history
@@ -471,6 +514,18 @@ ApplicationWindow {
                                 root.page = "lookup";
                             }
                         }
+
+                        AquaIconButton {
+                            anchors.right: parent.right
+                            anchors.rightMargin: 6
+                            anchors.verticalCenter: parent.verticalCenter
+                            icon: "close"
+                            iconSize: 12
+                            opacity: histMouse.containsMouse ? 1 : 0
+                            visible: opacity > 0
+                            tooltip: qsTr("删除这条记录")
+                            onClicked: history.removeAt(index)
+                        }
                     }
                 }
             }
@@ -489,12 +544,50 @@ ApplicationWindow {
                     color: Theme.label3
                 }
 
+                Row {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.leftMargin: 28
+                    anchors.rightMargin: 28
+                    anchors.top: parent.top
+                    anchors.topMargin: root.toolbarH + root.crumbH + 8
+                    height: 24
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: qsTr("生词本 · %1 条").arg(favorites.count)
+                        font.pixelSize: 12
+                        color: Theme.label3
+                    }
+                    Item { width: parent.width - 220; height: 1 }
+                    LinkButton {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: qsTr("导出")
+                        onClicked: {
+                            const path = favorites.exportToFile();
+                            root.toast(path.length > 0 ? qsTr("已导出：%1").arg(path)
+                                                       : qsTr("导出失败"));
+                        }
+                    }
+                    Item { width: 12; height: 1 }
+                    LinkButton {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: qsTr("清空")
+                        danger: true
+                        enabled: favorites.count > 0
+                        onClicked: {
+                            favorites.clear();
+                            root.toast(qsTr("已清空生词本"));
+                        }
+                    }
+                }
+
                 ListView {
                     id: favList
                     anchors.fill: parent
                     anchors.leftMargin: 28
                     anchors.rightMargin: 28
-                    anchors.topMargin: root.toolbarH + root.crumbH + 20
+                    anchors.topMargin: root.toolbarH + root.crumbH + 40
                     anchors.bottomMargin: dictBar.height + 14
                     clip: true
                     model: favorites
@@ -542,6 +635,18 @@ ApplicationWindow {
                                 sidebar.currentPage = 0;
                                 root.page = "lookup";
                             }
+                        }
+
+                        AquaIconButton {
+                            anchors.right: parent.right
+                            anchors.rightMargin: 6
+                            anchors.verticalCenter: parent.verticalCenter
+                            icon: "close"
+                            iconSize: 12
+                            opacity: favMouse.containsMouse ? 1 : 0
+                            visible: opacity > 0
+                            tooltip: qsTr("从生词本删除")
+                            onClicked: favorites.removeAt(index)
                         }
                     }
                 }
@@ -837,6 +942,21 @@ ApplicationWindow {
     // ================================================================
     // Frameless window chrome: traffic lights + native resize handles
     // ================================================================
+    component LinkButton: Text {
+        id: linkRoot
+        property bool danger: false
+        signal clicked
+        font.pixelSize: 12
+        color: !linkRoot.enabled ? Theme.label3
+               : (linkHover.containsMouse ? (danger ? "#ff453a" : Theme.accent) : Theme.label2)
+        HoverHandler { id: linkHover; cursorShape: Qt.PointingHandCursor }
+        MouseArea {
+            anchors.fill: parent
+            anchors.margins: -4
+            enabled: linkRoot.enabled
+            onClicked: linkRoot.clicked()
+        }
+    }
     component TrafficLights: Row {
         spacing: 8
 

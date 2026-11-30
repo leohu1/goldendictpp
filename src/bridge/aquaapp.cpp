@@ -7,6 +7,7 @@
 #include <QAbstractNativeEventFilter>
 #include <QGuiApplication>
 #include <QClipboard>
+#include <QDateTime>
 #include <QRegularExpression>
 #include <QUrl>
 #include <QUrlQuery>
@@ -14,6 +15,7 @@
 #include "settingspath.h"
 
 #include <QClipboard>
+#include <QDateTime>
 #include <QRegularExpression>
 #include <QUrl>
 #include <QUrlQuery>
@@ -28,6 +30,66 @@
 #ifdef Q_OS_WIN
 namespace {
 constexpr int kHotkeyId = 0xA0A0;
+
+// ---- configurable global hotkey ------------------------------------------
+UINT g_hotkeyMods = MOD_CONTROL | MOD_ALT;
+UINT g_hotkeyVk = 'Q';
+bool g_hotkeyRegistered = false;
+
+bool parseHotkey(const QString &sequence, UINT *mods, UINT *vk)
+{
+    *mods = MOD_NOREPEAT;
+    *vk = 0;
+    const QStringList parts = sequence.split(QLatin1Char('+'), Qt::SkipEmptyParts);
+    for (const QString &raw : parts) {
+        const QString part = raw.trimmed().toLower();
+        if (part == QLatin1String("ctrl") || part == QLatin1String("control"))
+            *mods |= MOD_CONTROL;
+        else if (part == QLatin1String("alt"))
+            *mods |= MOD_ALT;
+        else if (part == QLatin1String("shift"))
+            *mods |= MOD_SHIFT;
+        else if (part == QLatin1String("win") || part == QLatin1String("meta")
+                 || part == QLatin1String("super"))
+            *mods |= MOD_WIN;
+        else if (part == QLatin1String("space"))
+            *vk = VK_SPACE;
+        else if (part.size() == 1 && part.at(0).isLetterOrNumber())
+            *vk = UINT(part.at(0).toUpper().unicode());
+        else if (part.size() >= 2 && part.at(0) == QLatin1Char('f')) {
+            bool ok = false;
+            const int n = part.mid(1).toInt(&ok);
+            if (ok && n >= 1 && n <= 24)
+                *vk = UINT(VK_F1 + n - 1);
+        }
+    }
+    return *vk != 0;
+}
+
+// ---- Ctrl+C+C scan trigger ------------------------------------------------
+HHOOK g_keyboardHook = nullptr;
+AquaApp *g_hookOwner = nullptr;
+qint64 g_lastCopyMs = 0;
+
+LRESULT CALLBACK keyboardProc(int code, WPARAM wParam, LPARAM lParam)
+{
+    if (code == HC_ACTION && g_hookOwner
+        && (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN)) {
+        auto *info = reinterpret_cast<KBDLLHOOKSTRUCT *>(lParam);
+        const bool ctrl = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
+        if (info && ctrl && info->vkCode == 'C') {
+            const qint64 now = QDateTime::currentMSecsSinceEpoch();
+            if (g_lastCopyMs != 0 && now - g_lastCopyMs < 550) {
+                g_lastCopyMs = 0;
+                QMetaObject::invokeMethod(g_hookOwner, "handleDoubleCopy",
+                                          Qt::QueuedConnection);
+            } else {
+                g_lastCopyMs = now;
+            }
+        }
+    }
+    return CallNextHookEx(g_keyboardHook, code, wParam, lParam);
+}
 
 // Windows delivers WM_HOTKEY to the thread message queue, not to a widget, so a
 // native event filter is the simplest hook for a system-wide shortcut.
@@ -45,6 +107,8 @@ public:
             return false;
         auto *msg = static_cast<MSG *>(message);
         if (msg->message != WM_HOTKEY || int(msg->wParam) != kHotkeyId)
+            return false;
+        if (!g_hotkeyRegistered)
             return false;
         const QString text = QGuiApplication::clipboard()->text().trimmed();
         emit m_owner->globalHotkeyTriggered(text);
@@ -68,8 +132,14 @@ AquaApp::AquaApp(QObject *parent)
 
     m_dictBarCollapsed = m_settings.value(QStringLiteral("ui/dictBarCollapsed"), 48).toInt();
     m_dictBarExpanded = m_settings.value(QStringLiteral("ui/dictBarExpanded"), 96).toInt();
+    m_scanHotkey = m_settings.value(QStringLiteral("scan/hotkey"),
+                                    QStringLiteral("Ctrl+Alt+Q")).toString();
+    m_doubleCopyEnabled = m_settings.value(QStringLiteral("scan/doubleCopy"), false).toBool();
     if (auto *clip = QGuiApplication::clipboard())
         connect(clip, &QClipboard::dataChanged, this, &AquaApp::onClipboardChanged);
+    registerGlobalHotkey();
+    if (m_doubleCopyEnabled)
+        setupDoubleCopyMonitor(true);
 }
 
 void AquaApp::onClipboardChanged()
@@ -140,11 +210,97 @@ bool AquaApp::registerGlobalHotkey()
         filter = new HotkeyFilter(this);
         qApp->installNativeEventFilter(filter);
     }
-    if (RegisterHotKey(nullptr, kHotkeyId, MOD_CONTROL | MOD_ALT, 'Q'))
+    UINT mods = 0;
+    UINT vk = 0;
+    if (!parseHotkey(m_scanHotkey, &mods, &vk)) {
+        fprintf(stderr, "[aqua] cannot parse hotkey <%s>\n", qUtf8Printable(m_scanHotkey));
+        return false;
+    }
+    if (g_hotkeyRegistered) {
+        UnregisterHotKey(nullptr, kHotkeyId);
+        g_hotkeyRegistered = false;
+    }
+    if (RegisterHotKey(nullptr, kHotkeyId, mods, vk)) {
+        g_hotkeyMods = mods;
+        g_hotkeyVk = vk;
+        g_hotkeyRegistered = true;
+        fprintf(stderr, "[aqua] global hotkey <%s> registered\n",
+                qUtf8Printable(m_scanHotkey));
         return true;
-    fprintf(stderr, "[aqua] global hotkey Ctrl+Alt+Q unavailable (already in use)\n");
+    }
+    fprintf(stderr, "[aqua] global hotkey <%s> unavailable (already in use)\n",
+            qUtf8Printable(m_scanHotkey));
+    return false;
 #endif
     return false;
+}
+
+bool AquaApp::setScanHotkey(const QString &sequence)
+{
+    const QString previous = m_scanHotkey;
+    m_scanHotkey = sequence.trimmed();
+    if (!registerGlobalHotkey()) {
+        m_scanHotkey = previous;
+        registerGlobalHotkey();
+        return false;
+    }
+    m_settings.setValue(QStringLiteral("scan/hotkey"), m_scanHotkey);
+    m_settings.sync();
+    emit scanHotkeyChanged();
+    return true;
+}
+
+void AquaApp::setDoubleCopyEnabled(bool value)
+{
+    if (m_doubleCopyEnabled == value)
+        return;
+    m_doubleCopyEnabled = value;
+    m_settings.setValue(QStringLiteral("scan/doubleCopy"), value);
+    m_settings.sync();
+    setupDoubleCopyMonitor(value);
+    emit doubleCopyEnabledChanged();
+}
+
+void AquaApp::setupDoubleCopyMonitor(bool enabled)
+{
+#ifdef Q_OS_WIN
+    if (enabled) {
+        if (g_keyboardHook)
+            return;
+        g_hookOwner = this;
+        g_keyboardHook = SetWindowsHookExW(WH_KEYBOARD_LL, keyboardProc,
+                                           GetModuleHandleW(nullptr), 0);
+        if (!g_keyboardHook)
+            fprintf(stderr, "[aqua] double-copy keyboard hook failed\n");
+        else
+            fprintf(stderr, "[aqua] double-copy monitor installed\n");
+    } else if (g_keyboardHook) {
+        UnhookWindowsHookEx(g_keyboardHook);
+        g_keyboardHook = nullptr;
+        g_hookOwner = nullptr;
+        fprintf(stderr, "[aqua] double-copy monitor removed\n");
+    }
+#else
+    Q_UNUSED(enabled);
+#endif
+}
+
+void AquaApp::handleDoubleCopy()
+{
+    if (!m_doubleCopyEnabled)
+        return;
+    // Same rule as the clipboard watcher: only react when another app owns the
+    // foreground, so copying inside our own search field stays normal.
+    if (QGuiApplication::applicationState() != Qt::ApplicationInactive)
+        return;
+    const QString text = QGuiApplication::clipboard()->text().trimmed();
+    if (text.isEmpty() || text.size() > 64)
+        return;
+    if (text.contains(QLatin1Char('\n')) || text.contains(QLatin1Char('\r')))
+        return;
+    m_lastClipboardWord = text;
+    fprintf(stderr, "[aqua] double-copy scan: <%s>\n", qUtf8Printable(text));
+    emit scanPopupRequested(text);
 }
 
 void AquaApp::showSettings()

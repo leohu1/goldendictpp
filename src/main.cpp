@@ -149,6 +149,29 @@ int main(int argc, char *argv[])
                          history.add(word, qMax(1, lookup.sectionCount()));
                      });
 
+    // AQUA_FAV=<word> : add a favorite (test hook).
+    if (qEnvironmentVariableIsSet("AQUA_FAV"))
+        favorites.toggle(qEnvironmentVariable("AQUA_FAV"));
+    // AQUA_EXPORT=history|favorites : export to Markdown and print the path.
+    if (qEnvironmentVariableIsSet("AQUA_EXPORT")) {
+        const QString which = qEnvironmentVariable("AQUA_EXPORT");
+        const QString path = (which == QLatin1String("favorites")) ? favorites.exportToFile()
+                                                                  : history.exportToFile();
+        fprintf(stdout, "EXPORT %s -> <%s>\n", qUtf8Printable(which), qUtf8Printable(path));
+        fflush(stdout);
+    }
+
+    // AQUA_HOTKEY="Ctrl+Alt+J" : set the global scan hotkey (test hook).
+    if (qEnvironmentVariableIsSet("AQUA_HOTKEY")) {
+        const QString seq = qEnvironmentVariable("AQUA_HOTKEY");
+        fprintf(stdout, "HOTKEY set=<%s> ok=%d current=<%s>\n", qUtf8Printable(seq),
+                int(meta.setScanHotkey(seq)), qUtf8Printable(meta.scanHotkey()));
+        fflush(stdout);
+    }
+    // AQUA_DOUBLE_COPY=1|0 : enable/disable the Ctrl+C+C trigger (test hook).
+    if (qEnvironmentVariableIsSet("AQUA_DOUBLE_COPY"))
+        meta.setDoubleCopyEnabled(qEnvironmentVariable("AQUA_DOUBLE_COPY") != QLatin1String("0"));
+
     // AQUA_TEST_ADD_FOLDER=file:///path : simulate "add folder" with a QML URL,
     // so the FolderDialog code path can be verified headlessly.
     if (qEnvironmentVariableIsSet("AQUA_TEST_ADD_FOLDER")) {
@@ -335,6 +358,10 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("lookup"), &lookup);
     engine.rootContext()->setContextProperty(QStringLiteral("dictList"), &library);
     engine.rootContext()->setContextProperty(QStringLiteral("chipDrag"), &chipDrag);
+    // AQUA_PAGE=favorites|history : open that page on startup (test hook).
+    engine.rootContext()->setContextProperty(
+        QStringLiteral("initialPage"),
+        qEnvironmentVariable("AQUA_PAGE", QString()));
     engine.rootContext()->setContextProperty(QStringLiteral("history"), &history);
     engine.rootContext()->setContextProperty(QStringLiteral("favorites"), &favorites);
     engine.rootContext()->setContextProperty(

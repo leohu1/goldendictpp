@@ -51,6 +51,46 @@ QString sniffMime(const QByteArray &data)
     return QStringLiteral("application/octet-stream");
 }
 
+// Some dictionaries (Oxford OALD9, LEAD) ship XML-flavoured markup: links are
+// written as <xhtml:a href="d:apple">word</xhtml:a>. Browsers ignore unknown
+// tags, so those links are dead until the namespace prefix is stripped.
+QString normalizeDictMarkup(const QString &html)
+{
+    static const QRegularExpression xhtmlTag(
+        QStringLiteral("<\\s*(/?)\\s*xhtml:([A-Za-z][\\w.-]*)"),
+        QRegularExpression::CaseInsensitiveOption);
+    if (!html.contains(QLatin1String("xhtml:"), Qt::CaseInsensitive))
+        return html;
+    QString out;
+    qsizetype last = 0;
+    auto it = xhtmlTag.globalMatch(html);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        out += html.mid(last, m.capturedStart() - last);
+        out += QLatin1Char('<') + m.captured(1) + m.captured(2);
+        last = m.capturedEnd();
+    }
+    if (last == 0)
+        return html;
+    out += html.mid(last);
+
+    // Oxford/LEAD word links use single-letter schemes (d:apple, x:word, xi:word).
+    // Chromium parses "d:apple" as the Windows drive path D:\apple, so rewrite
+    // them into entry:// (a scheme our link resolver understands).
+    static const QRegularExpression shortScheme(
+        QStringLiteral("(href\\s*=\\s*[\"'])\\s*(?:d|x|xi|v):([^\"']*)([\"'])"),
+        QRegularExpression::CaseInsensitiveOption);
+    out.replace(shortScheme, QStringLiteral("\\1entry://\\2\\3"));
+
+    // Dictionary-internal help/example links are dead ends in a reader; neutralise
+    // them so Chromium does not try to open them as files.
+    static const QRegularExpression deadScheme(
+        QStringLiteral("(href\\s*=\\s*[\"'])\\s*(?:help\\w*|addexample|addid):[^\"']*([\"'])"),
+        QRegularExpression::CaseInsensitiveOption);
+    out.replace(deadScheme, QStringLiteral("\\1#\\2"));
+    return out;
+}
+
 // MDict dictionaries keep pictures/audio in the .mdd; references may be relative
 // paths, MDD names without an extension, or bres:// URLs. Inline what we can
 // fetch as data URIs so WebEngine renders it without extra scheme plumbing.
@@ -527,7 +567,7 @@ QVector<ArticleSection> DictLibrary::lookup(const QString &word, int maxPerDict)
             html += QStringLiteral(
                         "<div class=\"hw-row\"><span class=\"hw\" style=\"font-size:24px\">%1</span></div>")
                         .arg(hit.first.toHtmlEscaped());
-            html += inlineArticleResources(hit.second, d.source.get());
+            html += inlineArticleResources(normalizeDictMarkup(hit.second), d.source.get());
             html += QStringLiteral("<hr style=\"border:0;border-top:1px solid var(--sep);margin:12px 0\">");
         }
         if (html.endsWith(QStringLiteral("<hr style=\"border:0;border-top:1px solid var(--sep);margin:12px 0\">")))

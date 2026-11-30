@@ -38,6 +38,7 @@ WebEngineView {
             });
             // Test hook (AQUA_CLICK_LINK=gdlookup|entry): click the first matching
             // link to verify in-article navigation without a real mouse.
+
             if (aqua.autoClickLink.length > 0) {
                 const prefix = aqua.autoClickLink;
                 runJavaScript("(function(){var as=document.querySelectorAll('a[href]');"

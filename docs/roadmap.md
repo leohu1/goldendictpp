@@ -30,6 +30,7 @@
 | 多格式加载（mdx/bgl/xdxf/dictd/sdict，经 gdcore） | ✅ | DIAG 36 本 0 错误 |
 | MDD 资源（图片/样式/字体） | ✅ | 全部内联为 data URI（含 bres/gdau 引用、无扩展名资源）；音频可取但点击播放未接线 |
 | 多词典联合查询 + 分词典卡片 | ✅ | 苹果 → 15/36 命中 |
+| 词典自定义标记规范化 | ✅ | xhtml:a → <a>；牛津 d:/x:/xi:/v: → ntry://词；help*/addexample/addid → 失效占位（避免被当作盘符路径） |
 | 文章内超链接 | ✅ | gdlookup（含嵌套 entry://）、entry/bword、牛津 d:/x:/xi: → 跳词；https→外部；mailto/javascript/help/未知 scheme→拦截；页内锚点放行；发音链接从 MDD 播放（词典不含音频时静默失败） |
 | 前缀建议 + 键盘选择 | ✅ | 已过滤非前缀噪声 |
 | 全文检索（"全文" tab） | ✅ | gdcore + Xapian；设置里一键建立索引（后台+进度），结果按词典分组、点词跳回词库 |

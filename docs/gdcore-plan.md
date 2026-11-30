@@ -122,3 +122,16 @@ target_link_libraries(gdcore PUBLIC Qt6::Core Qt6::Gui Qt6::Network ZLIB::ZLIB)
 拿到 `Dictionary::Class` 列表后逐个包装为我们的 `DictSource`：
 `findHeadwords`（含 WordMatchMode: Prefix/Suffix/MultiWord）→ 查词，
 `getArticle` → HTML。词典命名需读取上游 `Dictionary::Class` 的接口（dictionary.hh）确认。
+
+## 12. 链接测试受阻点（本轮结论）
+
+`gdcore_link_test` 目标已建：链 `gdcore.lib`+`eb`+vcpkg 库+Qt（含 Widgets），
+但编译仍卡 `initializing.hh -> ui_initializing.h`（Designer 生成头），
+未包含在 autogen include 路径中。
+
+### 下一轮首步（明确修法）
+上游 CMake 中该头来自 `initializing.cc` 的 AUTOUIC；给测试目标加
+`target_include_directories(... /goldendict_autogen/UI2XXXX/include)`，
+或更稳：测试 cpp 不含 `initializing.hh`，改为自写 5 行的
+`Dictionary::Initializing` 空实现桩（该类仅是回调接口）。
+后者零依赖、一编即过。

@@ -237,3 +237,7 @@ macOS System Settings 式：左 `List`（外观 / 词典 / 取词 / 快捷键 / 
 3. 我可以立即开工：把原型细化成可交互的多页稿（设置窗口、取词弹窗、全文搜索），或直接搭 `M1` 的 QML 骨架代码。
 
 参考：GoldenDict-ng 仓库 https://github.com/xiaoyifang/goldendict-ng ｜ 界面文档（[弹窗](https://xiaoyifang.github.io/goldendict-ng/ui_popup/) / [词头列表](https://xiaoyifang.github.io/goldendict-ng/ui_headwords/) / [全文搜索](https://xiaoyifang.github.io/goldendict-ng/ui_fulltextsearch/) / [工具栏](https://xiaoyifang.github.io/goldendict-ng/ui_toolbar/) / [快捷键](https://xiaoyifang.github.io/goldendict-ng/ui_shortcuts/)）｜ Apple HIG Materials & Liquid Glass https://developer.apple.com/design/human-interface-guidelines/materials
+
+---
+
+> 本文为 2026-11 初版方案，现状与最新计划见 [roadmap.md](roadmap.md)。

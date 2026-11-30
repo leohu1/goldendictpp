@@ -56,6 +56,7 @@ WebEngineView {
     onNavigationRequested: function (request) {
         const link = aqua.resolveArticleLink(request.url.toString());
         const action = link.action;
+        console.log("AQUA-NAV", action, link.word ? link.word : "", request.url.toString().substring(0, 120));
         if (action === "word") {
             request.reject();
             lookup.submitWord(link.word);

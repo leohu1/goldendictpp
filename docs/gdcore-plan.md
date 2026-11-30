@@ -102,3 +102,12 @@ target_link_libraries(gdcore PUBLIC Qt6::Core Qt6::Gui Qt6::Network ZLIB::ZLIB)
 1. 改为白名单：只列 `dict/*.cc` + 明确验证过无 UI 依赖的 core 文件（ufile/dictzip/indexedzip/folding/text/htmlescape/langcoder/globalbroadcaster/config…）。
 2. 链接 Qt6::Widgets + 去掉 `GD_ROOT` 于 include dirs（已做，避免 `version` 遮蔽）。
 3. 每加一个文件即编译一次，逐步收敛；目标产出 `libgdcore.a`。
+
+## 10. 第三轮：上游整包构建成功，gdcore.lib 已产出（里程碑）
+
+- 用上游 CMakeLists + vcpkg-export 工具链整包构建成功：**233/233**，产物 `goldendict.exe`（4.8MB）+ `eb.dll`。
+- 为跑通构建补齐的上游检出面：`cmake/`、`thirdparty/`（含 `eb` 子模块）、`icons/`、`locale/`；
+  Qt 侧补装 `qt5compat`、`qtmultimedia` 两个模块。
+- 上游不产出独立词典静态库——词典实现（49 个 `.obj`）直接链接进 exe；
+  已用 `lib.exe` 从对象文件打包出 **`gdcore.lib`（2.0 MB）**，含 mdx/stardict/dsl/xdxf/dictd/bgl/aard/lsd 等实现。
+- 下轮：写 `gdcore_source.h` 适配 `DictSource`，链接 gdcore.lib + eb + vcpkg 依赖做最小取词测试。

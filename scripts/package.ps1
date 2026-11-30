@@ -11,7 +11,9 @@ param(
     [string]$BuildDir = "build\msvc",
     [string]$DistRoot = "dist",
     [switch]$SkipZip,
-    [switch]$SkipInstall
+    [switch]$SkipInstall,
+    # Keep the installer-style <target>/bin layout instead of flattening.
+    [switch]$Nested
 )
 
 $ErrorActionPreference = "Stop"
@@ -38,18 +40,30 @@ if (-not $SkipInstall) {
     if ($LASTEXITCODE -ne 0) { throw "cmake --install failed" }
 }
 
-# Extra runtime payload that the install rules do not cover. The executable lives
-# in <target>/bin (CMake install BINDIR), so engine DLLs and OpenCC data must be
-# copied next to it.
+# CMake installs the executable into <target>/bin, but a portable build is easier
+# to launch when goldendictpp.exe sits at the package root next to plugins/,
+# qml/ and resources/. Flatten bin/ into the root (robocopy merges directories
+# such as translations/) unless -Nested was requested.
 $buildPath = Join-Path $root $BuildDir
-$binDir = Join-Path $target "bin"
-if (-not (Test-Path $binDir)) { $binDir = $target }
+$installBin = Join-Path $target "bin"
+$exeDir = $target
+if (-not $Nested) {
+    if (Test-Path $installBin) {
+        $null = robocopy $installBin $target /E /MOVE /NFL /NDL /NJH /NJS /NP
+        if ($LASTEXITCODE -ge 8) { throw "robocopy failed flattening bin/ ($LASTEXITCODE)" }
+        Remove-Item $installBin -Recurse -Force -ErrorAction SilentlyContinue
+    }
+} elseif (Test-Path $installBin) {
+    $exeDir = $installBin
+}
+
+# Extra runtime payload the install rules do not cover (engine DLLs + OpenCC data).
 $runtimeDlls = Get-ChildItem $buildPath -Filter "*.dll" -File -ErrorAction SilentlyContinue
 foreach ($dll in $runtimeDlls) {
-    Copy-Item $dll.FullName $binDir -Force
+    Copy-Item $dll.FullName $exeDir -Force
 }
 if (Test-Path (Join-Path $buildPath "opencc")) {
-    Copy-Item (Join-Path $buildPath "opencc") (Join-Path $binDir "opencc") -Recurse -Force
+    Copy-Item (Join-Path $buildPath "opencc") (Join-Path $exeDir "opencc") -Recurse -Force
 }
 foreach ($doc in @("README.md", "LICENSE")) {
     $src = Join-Path $root $doc
@@ -70,7 +84,7 @@ target=windows-x64
 "@ | Set-Content (Join-Path $target "version.txt") -Encoding UTF8
 
 # SHA256SUMS over the top-level payload (exe, DLLs, version.txt).
-$hashLines = Get-ChildItem $binDir -File |
+$hashLines = Get-ChildItem $exeDir -File |
     Where-Object { $_.Extension -in @(".exe", ".dll") } |
     Sort-Object Name |
     ForEach-Object {

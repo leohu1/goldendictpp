@@ -17,20 +17,23 @@ pwsh -File scripts/package.ps1 -SkipZip
 pwsh -File scripts/package.ps1 -SkipInstall -SkipZip
 ```
 
-产物：
+产物（**扁平布局**：exe 在根目录，与 plugins/qml/resources 同级）：
 
 ```
 dist/GoldenDictPP-<version>-win64/
-├─ bin/goldendictpp.exe            ← 直接双击即可运行
-├─ bin/*.dll                       ← Qt + xapian/opencc/eb 等引擎依赖
-├─ bin/opencc/                     ← 简繁转换数据（1.3 MB）
-├─ bin/translations/aqua_en_US.qm  ← 英文界面
-├─ plugins/ qml/ resources/ ...    ← QtWebEngine 与 QML 资源
+├─ goldendictpp.exe                ← 直接双击即可运行
+├─ *.dll                           ← Qt + xapian/opencc/eb 等引擎依赖
+├─ opencc/                         ← 简繁转换数据（1.3 MB）
+├─ translations/                   ← aqua_en_US.qm + Qt 自带翻译
+├─ plugins/ qml/ resources/ …      ← QtWebEngine 与 QML 资源
 ├─ docs/roadmap.md
 ├─ README.md / LICENSE
 ├─ version.txt                     ← 版本 + 构建时间 + 目标平台
 └─ SHA256SUMS.txt                  ← exe 与 DLL 校验和
 ```
+
+打包脚本默认把 CMake 安装到 `bin/` 的内容合并到根目录（`robocopy /MOVE`，目录如
+`translations/` 会合并）。如需保留安装器风格的 `bin/` 结构，加 `-Nested`。
 
 发布包体积主要来自 QtWebEngine（`QtWebEngineProcess.exe` + `resources/` + `qtwebengine_locales/`）。
 

@@ -117,6 +117,16 @@ public:
     // Resolves the bytes from the owning dictionary's .mdd. Returns false when
     // nothing could be played.
     Q_INVOKABLE bool playArticleSound(const QString &url);
+    // Find and play the pronunciation of `word` in the first dictionary that has
+    // one (sound://, snd://, gdau:// or a bare MDD audio path).
+    Q_INVOKABLE bool playWordSound(const QString &word);
+    // [{ dict: QString, text: QString }] short plain-text glosses for a single
+    // word, used by the translation view. `maxDicts` limits how many dictionaries
+    // contribute.
+    Q_INVOKABLE QVariantList glossesFor(const QString &word, int maxDicts = 2) const;
+    // True when some enabled dictionary has exactly this headword (used by the
+    // translation view's maximum-matching segmenter).
+    Q_INVOKABLE bool containsWord(const QString &word) const;
     Q_INVOKABLE QString dictionaryPathInFolder(const QString &folder) const;
     Q_INVOKABLE QVariantList items(const QString &filter) const;
     Q_INVOKABLE QString defaultFolder() const;
@@ -135,6 +145,7 @@ signals:
     void countChanged();
 
 private:
+    bool startPlayback(const QByteArray &data);
     std::unique_ptr<QMediaPlayer> m_player;
     std::unique_ptr<QAudioOutput> m_audioOutput;
     std::unique_ptr<QBuffer> m_audioBuffer;

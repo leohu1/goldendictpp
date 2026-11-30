@@ -252,6 +252,17 @@ int main(int argc, char *argv[])
         _exit(0);
     }
 
+    // AQUA_PLAY_WORD=<word> : look up and play the word's pronunciation, then exit.
+    if (qEnvironmentVariableIsSet("AQUA_PLAY_WORD")) {
+        const QString word = qEnvironmentVariable("AQUA_PLAY_WORD");
+        const QVariantList glosses = library.glossesFor(word, 1);
+        fprintf(stdout, "AUDIO word=<%s> glosses=%d play=%d\n",
+                qUtf8Printable(word), int(glosses.size()),
+                int(library.playWordSound(word)));
+        fflush(stdout);
+        _exit(0);
+    }
+
     // AQUA_MDD_PROBE=<word> : report MDD resource statistics for that word, then exit.
     if (qEnvironmentVariableIsSet("AQUA_MDD_PROBE")) {
         const QVariantMap stats =
@@ -304,6 +315,13 @@ int main(int argc, char *argv[])
     // AQUA_MODE=0|1|2 : start in 词库/全文/翻译 mode (smoke tests).
     if (qEnvironmentVariableIsSet("AQUA_MODE"))
         lookup.setMode(qEnvironmentVariable("AQUA_MODE").toInt());
+    // AQUA_XLATE=<text> : render the translation page for that text.
+    if (qEnvironmentVariableIsSet("AQUA_XLATE")) {
+        lookup.setMode(2);
+        lookup.submitTranslation(qEnvironmentVariable("AQUA_XLATE"));
+        fprintf(stdout, "XLATE tokens=%d html=%d\n", int(lookup.sectionCount()),
+                int(lookup.pageHtml().size()));
+    }
     // Re-run the current search once background FTS indexing finishes, so the
     // 全文 tab fills in without the user pressing Enter again.
     QObject::connect(&library, &DictLibrary::ftsStatusChanged, &lookup, [&lookup, &library] {

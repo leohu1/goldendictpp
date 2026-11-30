@@ -10,6 +10,9 @@ struct ArticleSection
     QString tag;
     QString colorKey; // accent / green / orange / purple / red
     QString html;     // entry body HTML
+    // First pronunciation resource found in the entry (gdau:// or sound://…).
+    // Rendered as a speaker button in the card header; empty means no audio.
+    QString audioUrl;
 };
 
 namespace ArticleHtml {

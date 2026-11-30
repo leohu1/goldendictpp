@@ -29,6 +29,64 @@ namespace {
 
 const char *const kColorCycle[] = {"accent", "green", "orange", "purple", "red"};
 
+// Defined further down; declared here because lookup() needs it.
+QString firstAudioUrl(const QString &html);
+
+// Headwords often carry "( noun )" / "[¹]" decorations; normalise for exact
+// comparison so reverse-lookup dictionaries do not match random entries.
+QString cleanHeadword(QString head)
+{
+    head.replace(QRegularExpression(QStringLiteral("[\\[\\](){}（）【】]")), QStringLiteral(" "));
+    head = head.simplified();
+    static const QRegularExpression trailing(
+        QStringLiteral("\\s*[\\d\\u00b9\\u00b2\\u00b3\\u2070-\\u2079]+$"));
+    head.remove(trailing);
+    return head.trimmed();
+}
+
+// Generic dictionaries give better glosses than reverse/idiom/poetry indexes.
+// `asciiWord` selects the language preference: English words want bilingual
+// dictionaries, Chinese words want Chinese-Chinese ones.
+int dictionaryWeight(const QString &name, bool asciiWord)
+{
+    static const QStringList penalised = {
+        QStringLiteral("反查"), QStringLiteral("同义词"), QStringLiteral("近义词"),
+        QStringLiteral("词林"), QStringLiteral("诗词"), QStringLiteral("搜韵"),
+        QStringLiteral("分类"), QStringLiteral("成语")};
+    int score = 10;
+    for (const QString &bad : penalised) {
+        if (name.contains(bad)) {
+            score -= 8;
+            break;
+        }
+    }
+    struct Bonus
+    {
+        const char *needle;
+        int bonus;
+    };
+    static const Bonus chineseBonuses[] = {
+        {"现代汉语词典", 14}, {"辞海", 11}, {"大辞海", 11}, {"汉典", 6}, {"國語", 8}, {"国語", 8}};
+    static const Bonus asciiBonuses[] = {
+        {"英汉", 16}, {"汉英", 12}, {"双解", 14}, {"高阶", 12}, {"牛津", 8},
+        {"Merriam", 6}, {"Oxford", 6}};
+    const Bonus *table = asciiWord ? asciiBonuses : chineseBonuses;
+    const int count = asciiWord ? int(std::size(asciiBonuses)) : int(std::size(chineseBonuses));
+    for (int i = 0; i < count; ++i) {
+        if (name.contains(QString::fromUtf8(table[i].needle))) {
+            score += table[i].bonus;
+            break;
+        }
+    }
+    // A Chinese-Chinese dictionary is a poor fit for an English headword and
+    // vice versa; keep such hits as a last resort.
+    if (asciiWord && name.contains(QStringLiteral("现代汉语")))
+        score -= 6;
+    if (!asciiWord && (name.contains(QStringLiteral("英汉")) || name.contains(QStringLiteral("高阶"))))
+        score -= 6;
+    return score;
+}
+
 // MDict 词典把图片/样式放进 .mdd；这里把文章里引用到的资源内联成 data URI，
 // WebEngine 无需自定义 scheme 即可显示（体积小、实现简单）。
 QString sniffMime(const QByteArray &data)
@@ -582,12 +640,17 @@ QVector<ArticleSection> DictLibrary::lookup(const QString &word, int maxPerDict)
             continue;
         if (!visibleInGroup(d))
             continue;
-        const auto hits = d.source->lookup(word, maxPerDict);
+        // Fetch a few extra hits: pronunciation links often live in sibling
+        // entries (apple / apple of one / …) that are not shown as cards.
+        const auto hits = d.source->lookup(word, qMax(maxPerDict, 24));
         if (hits.isEmpty())
             continue;
 
         QString html;
+        int shown = 0;
         for (const auto &hit : hits) {
+            if (shown++ >= maxPerDict)
+                break;
             html += QStringLiteral(
                         "<div class=\"hw-row\"><span class=\"hw\" style=\"font-size:24px\">%1</span></div>")
                         .arg(hit.first.toHtmlEscaped());
@@ -602,6 +665,16 @@ QVector<ArticleSection> DictLibrary::lookup(const QString &word, int maxPerDict)
         s.tag = QStringLiteral("%1 词").arg(d.source->wordCount());
         s.colorKey = d.colorKey;
         s.html = html;
+        s.audioUrl = firstAudioUrl(html);
+        if (s.audioUrl.isEmpty()) {
+            for (const auto &hit : hits) {
+                const QString url = firstAudioUrl(hit.second);
+                if (!url.isEmpty()) {
+                    s.audioUrl = url;
+                    break;
+                }
+            }
+        }
         sections.append(s);
     }
     return sections;
@@ -889,6 +962,59 @@ QVariantMap DictLibrary::linkStats(const QString &word, int maxSamples)
     return result;
 }
 
+namespace {
+
+// Find the first pronunciation URL inside an entry's HTML.
+QString firstAudioUrl(const QString &html)
+{
+    static const QRegularExpression re(
+        QStringLiteral("(?:gdau|audio|sound|snd)://[^\"'<>\\s\\)]+"),
+        QRegularExpression::CaseInsensitiveOption);
+    const QRegularExpressionMatch m = re.match(html);
+    return m.hasMatch() ? m.captured(0) : QString();
+}
+
+// Strip markup down to a short plain-text gloss for the translation view.
+QString plainGloss(const QString &html, int maxChars = 160)
+{
+    QString text = html;
+    static const QRegularExpression style(
+        QStringLiteral("<(script|style)[^>]*>.*?</\\1>"),
+        QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
+    text.remove(style);
+    text.remove(QRegularExpression(QStringLiteral("<[^>]+>")));
+    text.replace(QLatin1String("&nbsp;"), QLatin1String(" "));
+    text.replace(QLatin1String("&amp;"), QLatin1String("&"));
+    text.replace(QLatin1String("&lt;"), QLatin1String("<"));
+    text.replace(QLatin1String("&gt;"), QLatin1String(">"));
+    text.replace(QLatin1String("&quot;"), QLatin1String("\""));
+    text.replace(QLatin1String("&#39;"), QLatin1String("'"));
+    text = text.simplified();
+    if (text.size() > maxChars)
+        text = text.left(maxChars).trimmed() + QStringLiteral("…");
+    return text;
+}
+
+} // namespace
+
+bool DictLibrary::startPlayback(const QByteArray &raw)
+{
+    if (raw.isEmpty())
+        return false;
+
+    if (!m_player) {
+        m_audioOutput = std::make_unique<QAudioOutput>();
+        m_player = std::make_unique<QMediaPlayer>();
+        m_player->setAudioOutput(m_audioOutput.get());
+    }
+    m_audioBuffer = std::make_unique<QBuffer>();
+    m_audioBuffer->setData(raw);
+    m_audioBuffer->open(QIODevice::ReadOnly);
+    m_player->setSourceDevice(m_audioBuffer.get(), QUrl());
+    m_player->play();
+    return true;
+}
+
 bool DictLibrary::playArticleSound(const QString &url)
 {
     QByteArray data;
@@ -920,20 +1046,94 @@ bool DictLibrary::playArticleSound(const QString &url)
                 break;
         }
     }
-    if (data.isEmpty())
+    return startPlayback(data);
+}
+
+bool DictLibrary::playWordSound(const QString &word)
+{
+    const QString trimmed = word.trimmed();
+    if (trimmed.isEmpty())
         return false;
 
-    if (!m_player) {
-        m_audioOutput = std::make_unique<QAudioOutput>();
-        m_player = std::make_unique<QMediaPlayer>();
-        m_player->setAudioOutput(m_audioOutput.get());
+    // 1) Look the word up and use the audio link the dictionary itself emits.
+    for (const auto &d : m_dicts) {
+        if (!d.enabled || !d.valid || !d.source || !visibleInGroup(d))
+            continue;
+        const auto hits = d.source->lookup(trimmed, 1);
+        for (const auto &hit : hits) {
+            const QString url = firstAudioUrl(hit.second);
+            if (!url.isEmpty() && playArticleSound(url))
+                return true;
+        }
+        // 2) Fall back to conventional MDD resource names.
+        const QStringList exts = {QStringLiteral(".spx"), QStringLiteral(".mp3"),
+                                  QStringLiteral(".wav"), QStringLiteral(".ogg")};
+        const QString lower = trimmed.toLower();
+        for (const QString &ext : exts) {
+            for (const QString &candidate : {lower + ext, lower + QLatin1Char('#') + ext,
+                                             QStringLiteral("sound/") + lower + ext}) {
+                const QByteArray data = d.source->resource(candidate);
+                if (!data.isEmpty() && startPlayback(data))
+                    return true;
+            }
+        }
     }
-    m_audioBuffer = std::make_unique<QBuffer>();
-    m_audioBuffer->setData(data);
-    m_audioBuffer->open(QIODevice::ReadOnly);
-    m_player->setSourceDevice(m_audioBuffer.get(), QUrl());
-    m_player->play();
-    return true;
+    return false;
+}
+
+QVariantList DictLibrary::glossesFor(const QString &word, int maxDicts) const
+{
+    QVariantList out;
+    if (word.trimmed().isEmpty() || maxDicts <= 0)
+        return out;
+
+    const bool asciiWord = word.at(0).unicode() < 0x2e80;
+
+    struct Candidate
+    {
+        int score = 0;
+        QString dict;
+        QString head;
+        QString text;
+        QString colorKey;
+    };
+    QVector<Candidate> candidates;
+
+    for (const auto &d : m_dicts) {
+        if (!d.enabled || !d.valid || !d.source || !visibleInGroup(d))
+            continue;
+        const auto hits = d.source->lookup(word, 12);
+        for (const auto &hit : hits) {
+            // Only exact headword matches: fuzzy/nearest hits from reverse-lookup
+            // dictionaries would otherwise produce completely unrelated glosses.
+            if (cleanHeadword(hit.first).compare(word, Qt::CaseInsensitive) != 0)
+                continue;
+            const QString text = plainGloss(hit.second);
+            if (text.isEmpty())
+                continue;
+            Candidate c;
+            c.score = dictionaryWeight(d.name, asciiWord);
+            c.dict = d.name;
+            c.head = hit.first;
+            c.text = text;
+            c.colorKey = d.colorKey;
+            candidates.append(c);
+            break;
+        }
+    }
+    std::stable_sort(candidates.begin(), candidates.end(),
+                     [](const Candidate &a, const Candidate &b) { return a.score > b.score; });
+    for (const Candidate &c : candidates) {
+        QVariantMap item;
+        item.insert(QStringLiteral("dict"), c.dict);
+        item.insert(QStringLiteral("word"), c.head);
+        item.insert(QStringLiteral("text"), c.text);
+        item.insert(QStringLiteral("colorKey"), c.colorKey);
+        out.append(item);
+        if (out.size() >= maxDicts)
+            break;
+    }
+    return out;
 }
 // =====================================================================
 // Dictionary groups + chip ordering
@@ -1074,4 +1274,20 @@ void DictLibrary::applySavedOrder()
         m_dicts = sorted;
         bumpRevision();
     }
+}
+
+bool DictLibrary::containsWord(const QString &word) const
+{
+    if (word.trimmed().isEmpty())
+        return false;
+    for (const auto &d : m_dicts) {
+        if (!d.enabled || !d.valid || !d.source || !visibleInGroup(d))
+            continue;
+        const auto hits = d.source->lookup(word, 12);
+        for (const auto &hit : hits) {
+            if (cleanHeadword(hit.first).compare(word, Qt::CaseInsensitive) == 0)
+                return true;
+        }
+    }
+    return false;
 }

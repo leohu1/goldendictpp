@@ -2,7 +2,10 @@
 
 #include <QDebug>
 #include <QElapsedTimer>
+#include <QRegularExpression>
+#include <QRegularExpressionMatchIterator>
 #include <QUrl>
+#include <QVariantMap>
 
 #include "aquatheme.h"
 #include "core/articlehtml.h"
@@ -35,6 +38,20 @@ void LookupController::setMode(int mode)
         return;
     m_mode = mode;
     emit modeChanged();
+    if (m_mode == 1)
+        buildFullTextPage();
+    else if (m_mode == 2)
+        buildTranslationPage();
+    else
+        buildPage();
+}
+
+void LookupController::setTranslateText(const QString &value)
+{
+    if (m_translateText == value)
+        return;
+    m_translateText = value;
+    emit translateTextChanged();
 }
 
 void LookupController::setTopInset(int value)
@@ -64,6 +81,10 @@ void LookupController::submit(const QString &word)
     const QString trimmed = word.trimmed();
     if (trimmed.isEmpty())
         return;
+    if (m_mode == 2) {
+        submitTranslation(trimmed);
+        return;
+    }
 
     // User-driven navigation: remember where we came from.
     if (!m_currentWord.isEmpty() && m_currentWord != trimmed)
@@ -151,6 +172,10 @@ void LookupController::welcome()
 
 void LookupController::buildPage()
 {
+    if (m_mode == 2) {
+        buildTranslationPage();
+        return;
+    }
     m_sectionNames.clear();
     QVector<ArticleSection> sections;
     if (!m_currentWord.isEmpty() && m_library)
@@ -245,4 +270,127 @@ void LookupController::rebuildSuggestions()
         return;
     m_suggestions = result;
     emit suggestionsChanged();
+}
+
+// =====================================================================
+// Translation view: per-token glosses assembled from the loaded
+// dictionaries. This is an offline "逐词释义" (no machine translation):
+// each token is looked up and the first dictionary hit is shown.
+// =====================================================================
+
+namespace {
+
+// English tokens are taken verbatim; CJK runs are cut with forward maximum
+// matching against the dictionaries (longest headword that actually exists),
+// which is far better than slicing every two characters.
+QStringList translationTokens(const QString &text, const DictLibrary *library)
+{
+    QStringList out;
+    static const QRegularExpression re(
+        QStringLiteral("[A-Za-z][A-Za-z'\\x{2019}\\-]*|[\\x{4e00}-\\x{9fff}]+"));
+    auto it = re.globalMatch(text);
+    while (it.hasNext() && out.size() < 40) {
+        const QString run = it.next().captured(0);
+        if (run.isEmpty())
+            continue;
+        const bool han = run.at(0).unicode() >= 0x4e00;
+        if (!han) {
+            if (!out.contains(run, Qt::CaseInsensitive))
+                out.append(run);
+            continue;
+        }
+        int i = 0;
+        while (i < run.size() && out.size() < 40) {
+            bool matched = false;
+            const int maxLen = qMin(8, run.size() - i);
+            for (int len = maxLen; len >= 1; --len) {
+                const QString candidate = run.mid(i, len);
+                if (library && library->containsWord(candidate)) {
+                    if (!out.contains(candidate))
+                        out.append(candidate);
+                    i += len;
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched) {
+                const QString single = run.mid(i, 1);
+                if (!out.contains(single))
+                    out.append(single);
+                ++i;
+            }
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+void LookupController::submitTranslation(const QString &text)
+{
+    const QString trimmed = text.trimmed();
+    setTranslateText(trimmed);
+    if (m_currentWord != trimmed) {
+        m_currentWord = trimmed;
+        emit currentWordChanged();
+    }
+    m_suggestions.clear();
+    emit suggestionsChanged();
+    buildTranslationPage();
+    m_backStack.clear();
+    m_forwardStack.clear();
+    emit navigationChanged();
+}
+
+void LookupController::buildTranslationPage()
+{
+    m_sectionNames.clear();
+    const bool dark = m_theme ? m_theme->dark() : false;
+
+    if (m_translateText.trimmed().isEmpty()) {
+        m_html = ArticleHtml::buildPage(QString(), {}, dark,
+                                        QStringLiteral("在下方输入框粘贴单词或句子，点「翻译」查看逐词释义。"),
+                                        m_topInset, m_bottomInset);
+        emit pageHtmlChanged();
+        return;
+    }
+
+    const QStringList tokens = translationTokens(m_translateText, m_library);
+    QString table = QStringLiteral(
+                        "<div class=\"xl\"><div class=\"xl-head\">原文 · %1 个词条</div>"
+                        "<table class=\"xl-table\">")
+                        .arg(tokens.size());
+    int hits = 0;
+    for (const QString &token : tokens) {
+        const QVariantList glosses =
+            m_library ? m_library->glossesFor(token, 1) : QVariantList();
+        QString cell;
+        if (glosses.isEmpty()) {
+            cell = QStringLiteral("<span class=\"xl-miss\">未收录</span>");
+        } else {
+            const QVariantMap g = glosses.first().toMap();
+            const QString dict = g.value(QStringLiteral("dict")).toString();
+            const QString gloss = g.value(QStringLiteral("text")).toString();
+            cell = QStringLiteral("<span class=\"xl-dict\">%1</span> %2")
+                       .arg(dict.toHtmlEscaped(), gloss.toHtmlEscaped());
+            ++hits;
+        }
+        table += QStringLiteral(
+                     "<tr><td class=\"xl-token\"><a href=\"entry://%1\">%2</a></td>"
+                     "<td class=\"xl-gloss\">%3</td></tr>")
+                     .arg(QString::fromUtf8(QUrl::toPercentEncoding(token)),
+                          token.toHtmlEscaped(), cell);
+    }
+    table += QStringLiteral("</table></div>");
+
+    ArticleSection section;
+    section.dictName = QStringLiteral("逐词释义");
+    section.tag = QStringLiteral("%1 / %2 命中").arg(hits).arg(tokens.size());
+    section.colorKey = QStringLiteral("accent");
+    section.html = table;
+    m_sectionNames.append(section.dictName);
+
+    m_html = ArticleHtml::buildPage(m_translateText.simplified(), {section}, dark,
+                                    QString(), m_topInset, m_bottomInset);
+    emit pageHtmlChanged();
 }

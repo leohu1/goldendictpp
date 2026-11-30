@@ -18,6 +18,8 @@ class LookupController : public QObject
     Q_PROPERTY(int mode READ mode WRITE setMode NOTIFY modeChanged)
     Q_PROPERTY(QStringList suggestions READ suggestions NOTIFY suggestionsChanged)
     Q_PROPERTY(QString pageHtml READ pageHtml NOTIFY pageHtmlChanged)
+    Q_PROPERTY(QString translateText READ translateText WRITE setTranslateText
+               NOTIFY translateTextChanged)
     Q_PROPERTY(QVariantList sectionNames READ sectionNames NOTIFY pageHtmlChanged)
     Q_PROPERTY(int sectionCount READ sectionCount NOTIFY pageHtmlChanged)
     Q_PROPERTY(int topInset READ topInset WRITE setTopInset NOTIFY insetsChanged)
@@ -35,6 +37,8 @@ public:
     void setMode(int mode);
     QStringList suggestions() const { return m_suggestions; }
     QString pageHtml() const { return m_html; }
+    QString translateText() const { return m_translateText; }
+    void setTranslateText(const QString &value);
     QVariantList sectionNames() const { return m_sectionNames; }
     int sectionCount() const { return m_sectionNames.size(); }
     int topInset() const { return m_topInset; }
@@ -48,6 +52,8 @@ public:
     Q_INVOKABLE void submit(const QString &word);
     // Used by article/results links: always resolves in dictionary mode.
     Q_INVOKABLE void submitWord(const QString &word);
+    // Translation view: per-token glosses from the loaded dictionaries.
+    Q_INVOKABLE void submitTranslation(const QString &text);
     Q_INVOKABLE void goBack();
     Q_INVOKABLE void goForward();
     Q_INVOKABLE void rerender();
@@ -57,6 +63,7 @@ signals:
     void queryChanged();
     void currentWordChanged();
     void modeChanged();
+    void translateTextChanged();
     void suggestionsChanged();
     void searched(const QString &word);
     void pageHtmlChanged();
@@ -66,6 +73,7 @@ signals:
 private:
     void navigateTo(const QString &word);
     void buildFullTextPage();
+    void buildTranslationPage();
     void rebuildSuggestions();
     void buildPage();
 
@@ -73,6 +81,7 @@ private:
     AquaTheme *m_theme = nullptr;
     QString m_query;
     QString m_currentWord;
+    QString m_translateText;
     int m_mode = 0;
     QStringList m_suggestions;
     QStringList m_backStack;

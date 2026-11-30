@@ -28,9 +28,33 @@ ApplicationWindow {
     color: Theme.window
     flags: Qt.Window | Qt.FramelessWindowHint
 
+    // Lightweight toast used by the pronunciation button and other actions.
+    property string toastText: ""
+    function toast(message) {
+        toastText = message;
+        toastTimer.restart();
+    }
+    Timer {
+        id: toastTimer
+        interval: 2200
+        onTriggered: root.toastText = ""
+    }
+
+    // The translation view floats a composer card above the article, so the
+    // page needs extra room at the top while that mode is active.
+    function applyInsets() {
+        lookup.topInset = root.toolbarH + root.crumbH + 20
+                          + (lookup.mode === 2 ? 132 : 0);
+    }
+
+    Connections {
+        target: lookup
+        function onModeChanged() { root.applyInsets(); }
+    }
+
     Component.onCompleted: {
         // Reserve room for the floating glass chrome (toolbar + breadcrumb).
-        lookup.topInset = root.toolbarH + root.crumbH + 20;
+        root.applyInsets();
         lookup.bottomInset = dictBar.height + 16;
         aqua.applyNativeChrome(root, Theme.dark);
     }
@@ -88,7 +112,40 @@ ApplicationWindow {
         sequence: "Ctrl+Alt+X"
         onActivated: scanPopup.openFor(lookup.currentWord)
     }
+    Shortcut {
+        sequence: "Alt+S"
+        onActivated: {
+            if (!dictList.playWordSound(lookup.currentWord))
+                root.toast(qsTr("这本词典没有该词条的发音"))
+        }
+    }
 
+    // ---------------- toast ----------------
+    Rectangle {
+        id: toastBubble
+        visible: root.toastText.length > 0
+        z: 200
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: dictBar.height + 24
+        width: toastLabel.implicitWidth + 32
+        height: 36
+        radius: 18
+        color: Theme.dark ? Qt.rgba(0.15, 0.15, 0.17, 0.96) : Qt.rgba(1, 1, 1, 0.97)
+        border.width: 1
+        border.color: Theme.separator
+        opacity: visible ? 1 : 0
+
+        Behavior on opacity { NumberAnimation { duration: 160 } }
+
+        Text {
+            id: toastLabel
+            anchors.centerIn: parent
+            text: root.toastText
+            font.pixelSize: 12
+            color: Theme.label
+        }
+    }
     SettingsWindow {
         id: settingsWin
         visible: false
@@ -158,6 +215,68 @@ ApplicationWindow {
                     pageHtml: lookup.pageHtml
                 }
 
+                // ---------------- translation composer (mode 2) ----------------
+                Rectangle {
+                    id: translateCard
+                    visible: lookup.mode === 2
+                    z: 20
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.top: parent.top
+                    anchors.topMargin: root.toolbarH + root.crumbH + 8
+                    width: Math.min(760, parent.width - 72)
+                    height: 118
+                    radius: 14
+                    color: Theme.surface1
+                    border.width: 1
+                    border.color: Theme.separator
+
+                    Column {
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        spacing: 6
+
+                        TextArea {
+                            id: translateInput
+                            width: parent.width
+                            height: 62
+                            placeholderText: qsTr("粘贴单词或句子，Ctrl+Enter 翻译（逐词释义，离线）")
+                            wrapMode: TextArea.Wrap
+                            font.pixelSize: 14
+                            color: Theme.label
+                            background: null
+                            selectByMouse: true
+                            onTextChanged: {
+                                if (text !== lookup.translateText)
+                                    lookup.translateText = text;
+                            }
+                            Keys.onPressed: function (event) {
+                                if (event.key === Qt.Key_Return && (event.modifiers & Qt.ControlModifier)) {
+                                    lookup.submit(translateInput.text);
+                                    event.accepted = true;
+                                }
+                            }
+                            Component.onCompleted: text = lookup.translateText
+                        }
+
+                        Row {
+                            anchors.right: parent.right
+                            spacing: 8
+
+                            Button {
+                                text: qsTr("清空")
+                                onClicked: {
+                                    translateInput.text = "";
+                                    lookup.submitTranslation("");
+                                }
+                            }
+                            Button {
+                                text: qsTr("翻译")
+                                highlighted: true
+                                onClicked: lookup.submit(translateInput.text)
+                            }
+                        }
+                    }
+                }
                 // floating dictionary index
                 Rectangle {
                     id: tocFab
@@ -587,7 +706,12 @@ ApplicationWindow {
             }
             AquaIconButton {
                 icon: "speaker"
+                enabled: lookup.currentWord.length > 0
                 tooltip: qsTr("朗读 (Alt+S)")
+                onClicked: {
+                    if (!dictList.playWordSound(lookup.currentWord))
+                        root.toast(qsTr("这本词典没有该词条的发音"))
+                }
             }
             AquaIconButton {
                 icon: "sliders"

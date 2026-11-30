@@ -41,6 +41,15 @@ html,body{margin:0;padding:0;background:transparent;}
 body{font-family:"Segoe UI","SF Pro Text","PingFang SC","Microsoft YaHei UI",sans-serif;
      color:var(--label);-webkit-font-smoothing:antialiased;}
 .page{padding:@TOP@px 28px @BOTTOM@px 28px;max-width:820px;margin:0 auto;}
+/* ---- translation view ---- */
+.xl-head{font-size:12px;color:var(--label3);margin:2px 0 10px}
+.xl-table{border-collapse:collapse;width:100%}
+.xl-table td{padding:7px 8px;border-bottom:1px solid var(--sep);vertical-align:top}
+.xl-token{width:150px;font-weight:600;font-size:15px}
+.xl-token a{text-decoration:none;color:inherit}
+.xl-gloss{font-size:13px;color:var(--label);line-height:1.55}
+.xl-dict{display:inline-block;font-size:10px;color:var(--label3);margin-right:6px}
+.xl-miss{color:var(--label3);font-size:12px}
 .fts-list{display:flex;flex-wrap:wrap;gap:6px;padding:2px 0 6px;}
 .fts-word{display:inline-block;padding:3px 10px;border-radius:8px;background:var(--fill);
           color:var(--label);font-size:13px;line-height:1.5;text-decoration:none;}
@@ -139,6 +148,13 @@ QString sectionHtml(const ArticleSection &section)
                        .arg(colorVar(section.colorKey), section.dictName.toHtmlEscaped());
     if (!section.tag.isEmpty())
         head += QStringLiteral("<span class=\"tag\">%1</span>").arg(section.tag.toHtmlEscaped());
+    if (!section.audioUrl.isEmpty()) {
+        head += QStringLiteral(
+                    "<a class=\"spk\" href=\"%1\" title=\"%2\" "
+                    "style=\"margin-left:8px;text-decoration:none;font-size:14px\">&#128266;</a>")
+                    .arg(section.audioUrl.toHtmlEscaped(),
+                         QStringLiteral("播放发音").toHtmlEscaped());
+    }
     head += QStringLiteral("</div>");
     return QStringLiteral("<section class=\"card\">%1<div class=\"body\">%2</div></section>")
         .arg(head, balanceTags(section.html));

@@ -1,9 +1,13 @@
 #include "gdcore_source.h"
 
+#include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QEventLoop>
 #include <string>
 #include <vector>
 
+#include "config.hh"
+#include "common/globalbroadcaster.hh"
 #include "dict/dictionary.hh"
 #include "dict/dictdfiles.hh"
 #include "dict/dsl.hh"
@@ -21,12 +25,16 @@ public:
     {
     }
 
-    QString name() const override { return m_dict ? m_dict->getName() : QString(); }
+    QString name() const override
+    {
+        return m_dict ? QString::fromStdString(m_dict->getName()) : QString();
+    }
 
     QString description() const override
     {
-        return m_dict ? QStringLiteral("goldendict-ng · %1").arg(m_dict->getDescription())
-                      : QString();
+        if (!m_dict)
+            return QString();
+        return QStringLiteral("goldendict-ng · %1").arg(m_dict->getDescription());
     }
 
     int wordCount() const override { return m_dict ? int(m_dict->getWordCount()) : 0; }
@@ -74,10 +82,12 @@ private:
     {
         if (!request || request->isFinished())
             return;
-        QEventLoop loop;
-        QObject::connect(request, &Dictionary::Request::finished, &loop, &QEventLoop::quit);
-        if (!request->isFinished())
-            loop.exec();
+        // Spin with processEvents: a nested QEventLoop here re-enters Qt from a
+        // thread that upstream expects to own the request, which crashed MDX.
+        QElapsedTimer timer;
+        timer.start();
+        while (!request->isFinished() && timer.elapsed() < 15000)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
     }
 
     sptr<Dictionary::Class> m_dict;
@@ -85,9 +95,33 @@ private:
 
 } // namespace
 
+namespace {
+
+// Upstream keeps a process-wide singleton with the config/preferences; the
+// dictionary layer dereferences it (e.g. Folding/antialias -> ignorePunctuation),
+// so it must exist before any lookup.
+void ensureGdGlobals()
+{
+    static Config::Class *config = nullptr;
+    if (config)
+        return;
+    config = new Config::Class();
+    try {
+        // setConfig() also loads the host whitelist, which needs a data dir that
+        // a headless host may not have; the config pointer is assigned first, so
+        // a failure here is non-fatal for lookups.
+        GlobalBroadcaster::instance()->setConfig(config);
+    } catch (const std::exception &e) {
+        fprintf(stderr, "[gdcore] config init warning: %s\n", e.what());
+    }
+}
+
+} // namespace
+
 std::vector<std::shared_ptr<DictSource>> makeGdcoreSources(const std::vector<std::string> &files,
                                                           const std::string &indicesDir)
 {
+    ensureGdGlobals();
     std::vector<std::shared_ptr<DictSource>> sources;
 
     struct InitStub : Dictionary::Initializing

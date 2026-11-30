@@ -1,0 +1,47 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 22, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "cacheVariables": {
+        "CMAKE_PREFIX_PATH": "$env{QT_ROOT}",
+        "GDPP_DEPLOY_RUNTIME": "ON"
+      }
+    },
+    {
+      "name": "msvc-release",
+      "displayName": "MSVC Release（内置解析器）",
+      "description": "默认配置：内置 MDX/StarDict/DSL/XDXF/dictd 解析器，构建后自动部署 Qt 运行时",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build/msvc",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "msvc-debug",
+      "displayName": "MSVC Debug（内置解析器）",
+      "description": "断点调试用；Qt 与项目均使用调试配置，首次构建较慢",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build/debug",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "gdcore-release",
+      "displayName": "MSVC Release + gdcore 引擎",
+      "description": "链接 goldendict-ng 的 gdcore.lib（需先构建 build-upstream/gdcore.lib），MDD 资源可用",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build/gdcore",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "GDPP_WITH_GDCCORE": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "msvc-release", "configurePreset": "msvc-release" },
+    { "name": "msvc-debug", "configurePreset": "msvc-debug" },
+    { "name": "gdcore-release", "configurePreset": "gdcore-release" }
+  ]
+}

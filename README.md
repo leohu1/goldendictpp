@@ -99,6 +99,10 @@ cmd /c 'call "…\vcvars64.bat" && cmake -S . -B build\msvc -G Ninja ^
 
 两条路径都已实测：在 `PATH` 中剔除 Qt 后从部署目录与 dist 目录分别启动，WebEngine 文章渲染正常（日志 `AQUA-WEB loaded, cards: 1`）。
 
+**用 CLion 开发**：仓库自带 `CMakePresets.json`，打开项目即可在 CMake 面板选择
+`msvc-release-local`（日常）/ `msvc-debug-local`（断点调试）/ `gdcore-release-local`（上游引擎）三个预设，
+构建后自动部署运行时、无需配置 PATH。详见 [docs/clion.md](docs/clion.md)。
+
 ## 词典
 
 - 默认扫描 `文档\AquaDicts`；环境变量 `AQUA_DICTS=path1;path2` 追加。

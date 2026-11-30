@@ -12,10 +12,25 @@ Rectangle {
     signal pagePicked(int index)
     signal groupPicked(string name)
 
-    readonly property var pages: [qsTr("查询"), qsTr("收藏"), qsTr("历史"), qsTr("生词本")]
-    readonly property var pageIcons: ["search", "star", "clock", "book"]
+    // Favorites ARE the vocabulary notebook (star = add to 生词本); keeping a
+    // separate "收藏" entry used to open the same list but the fourth item
+    // (生词本) was mapped to the history page by accident.
+    readonly property var pages: [qsTr("查询"), qsTr("生词本"), qsTr("历史")]
+    readonly property var pageIcons: ["search", "book", "clock"]
     readonly property var groups: [qsTr("全部词典")].concat(dictList.groupNames)
     readonly property var groupColors: ["accent", "green", "orange", "purple"]
+
+    // Number.toLocaleString() produced scientific notation in this Qt build.
+    function groupDigits(value) {
+        const digits = String(Math.round(value));
+        let out = "";
+        for (let i = 0; i < digits.length; ++i) {
+            if (i > 0 && (digits.length - i) % 3 === 0)
+                out += ",";
+            out += digits[i];
+        }
+        return out;
+    }
 
     color: Theme.sidebar
 
@@ -51,7 +66,8 @@ Rectangle {
                 label: modelData
                 icon: sidebar.pageIcons[index]
                 active: currentPage === index
-                count: index === 1 ? favorites.count : (index === 2 ? history.count : -1)
+                count: index === 0 ? -1
+                     : (index === 1 ? favorites.count : history.count)
                 onPageActivated: sidebar.pagePicked(index)
             }
         }
@@ -85,19 +101,25 @@ Rectangle {
         Item { height: 8; width: 1 }
 
         Rectangle {
-            x: 10
-            width: parent.width - 20
+            x: Metrics.navRowInsetX
+            width: parent.width - Metrics.navRowInsetX * 2
             height: 1
             color: Theme.hairline
         }
 
         Text {
-            x: 14
-            topPadding: 8
-            text: qsTr("%1 本词典 · 索引 1.8 GB\n最后扫描：今天 09:41").arg(dictList.totalCount)
+            x: Metrics.rowPaddingX
+            topPadding: Metrics.gapM
+            width: parent.width - Metrics.rowPaddingX * 2
+            text: qsTr("%1 本词典 · %2 词条\n最后扫描：%3")
+                      .arg(dictList.totalCount)
+                      .arg(groupDigits(dictList.totalWords))
+                      .arg(dictList.lastScanText)
             font.pixelSize: 11
             color: Theme.label3
             lineHeight: 1.4
+            wrapMode: Text.Wrap
+            elide: Text.ElideRight
         }
     }
 
@@ -112,10 +134,10 @@ Rectangle {
 
         signal pageActivated()
 
-        x: 10
-        width: parent.width - 20
-        height: 30
-        radius: 7
+        x: Metrics.navRowInsetX
+        width: parent.width - Metrics.navRowInsetX * 2
+        height: Metrics.sidebarRowHeight
+        radius: Metrics.sidebarRowRadius
         color: active ? Theme.accent
                       : (rowMouse.containsMouse ? Theme.fillHover : "transparent")
 

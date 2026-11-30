@@ -1360,6 +1360,34 @@ QVariantList DictLibrary::glossesFor(const QString &word, int maxDicts) const
 // Dictionary groups + chip ordering
 // =====================================================================
 
+// Group membership compares dictionary paths. Stored members may use native
+// separators (from older settings or the AQUA_MAKE_GROUP hook) while the scan
+// reports forward slashes, so compare a normalized key instead of raw strings.
+static QString dictPathKey(const QString &path)
+{
+    return QDir::cleanPath(QDir::fromNativeSeparators(path)).toLower();
+}
+
+static bool groupHasPath(const QStringList &members, const QString &path)
+{
+    const QString key = dictPathKey(path);
+    for (const QString &member : members) {
+        if (dictPathKey(member) == key)
+            return true;
+    }
+    return false;
+}
+
+int DictLibrary::visibleDictCount() const
+{
+    int count = 0;
+    for (const auto &d : m_dicts) {
+        if (d.enabled && d.valid && d.source && visibleInGroup(d))
+            ++count;
+    }
+    return count;
+}
+
 bool DictLibrary::visibleInGroup(const DictHandle &handle) const
 {
     if (m_activeGroup.isEmpty())
@@ -1367,7 +1395,7 @@ bool DictLibrary::visibleInGroup(const DictHandle &handle) const
     const auto it = m_groups.constFind(m_activeGroup);
     if (it == m_groups.constEnd())
         return true;
-    return it.value().contains(handle.ifoPath);
+    return groupHasPath(it.value(), handle.ifoPath);
 }
 
 void DictLibrary::setActiveGroup(const QString &name)
@@ -1396,7 +1424,7 @@ int DictLibrary::groupCount(const QString &name) const
         return 0;
     int count = 0;
     for (const auto &d : m_dicts)
-        if (d.enabled && it.value().contains(d.ifoPath))
+        if (d.enabled && groupHasPath(it.value(), d.ifoPath))
             ++count;
     return count;
 }
@@ -1432,11 +1460,16 @@ void DictLibrary::setGroupMember(const QString &name, const QString &path, bool 
     if (!m_groups.contains(name))
         return;
     QStringList &members = m_groups[name];
+    const QString canonical = QDir::cleanPath(QDir::fromNativeSeparators(path));
     if (member) {
-        if (!members.contains(path))
-            members << path;
+        if (!groupHasPath(members, canonical))
+            members << canonical;
     } else {
-        members.removeAll(path);
+        const QString key = dictPathKey(canonical);
+        for (int i = members.size() - 1; i >= 0; --i) {
+            if (dictPathKey(members.at(i)) == key)
+                members.removeAt(i);
+        }
     }
     persist();
     emit groupsChanged();

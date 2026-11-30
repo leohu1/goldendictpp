@@ -176,4 +176,25 @@
 | `AQUA_DRAG_DEBUG=1` | Chip 拖拽：打印芯片矩形、光标→scene 换算与落点索引 |
 | `AQUA_HOTKEY=<组合>` / `AQUA_DOUBLE_COPY=1` | 设置全局热键 / 开启 Ctrl+C+C |
 | `AQUA_QUERY=<词>` / `AQUA_SUGGEST=<前缀>` | 直接验证查询变体合并与建议排序（不启动 WebEngine） |
+| `AQUA_PATHS=1` / `AQUA_SETTINGS=<ini>` | 打印激活分组、分组成员与词典路径；用隔离 INI 做分组/侧栏测试 |
 | `AQUA_FAV=<词>` / `AQUA_EXPORT=history\|favorites` / `AQUA_PAGE=...` | 收藏、导出、启动页测试 |
+
+
+## 第九次复核（生词本与侧边栏）
+
+实测方式：真实鼠标点击 + 隔离 settings.ini（`AQUA_SETTINGS`）+ 钩子断言。
+
+修复：
+- 侧栏页签从 4 个（查询/收藏/历史/生词本）收敛为 3 个（查询/生词本/历史）；
+  原“生词本”页签被映射到历史页，且“收藏”与“生词本”是同一份数据。
+- 侧栏底部统计改为实时数据（原硬编码“索引 1.8 GB / 今天 09:41”）；
+  词条数用千分位（原 `Number.toLocaleString()` 输出 `1.23614e+07`）。
+- 生词本行内左侧星标按钮被整行 MouseArea 盖住，点击只会跳查询；已调整层级。
+- 工具栏星标不随收藏增删刷新；新增 `revision` 属性并让绑定依赖它。
+- `Ctrl+D` 在无当前词时会把空串写入生词本；QML + `FavoritesController` 双重空值保护。
+- 分组成员路径与扫描路径分隔符不一致（`\` vs `/`）时过滤为空；
+  `visibleInGroup` / `groupCount` / `setGroupMember` 统一做路径归一化。
+- 分组激活时标题栏命中数显示 `x / 36`；改为 `x / visibleDictCount`（分组内词典数）。
+
+已验证：收藏增删、持久化、导出（Markdown 路径返回）、生词本行点击、
+侧栏页签切换、分组计数与过滤、`全部词典`/分组来回切换。

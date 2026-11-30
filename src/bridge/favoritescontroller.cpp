@@ -29,7 +29,14 @@ void FavoritesController::load()
     }
 }
 
-void FavoritesController::save() const
+void FavoritesController::save()
+{
+    ++m_revision;
+    emit revisionChanged();
+    saveToDisk();
+}
+
+void FavoritesController::saveToDisk() const
 {
     QStringList out;
     out.reserve(m_entries.size());
@@ -67,6 +74,8 @@ QHash<int, QByteArray> FavoritesController::roleNames() const
 
 bool FavoritesController::isFavorite(const QString &term) const
 {
+    if (term.trimmed().isEmpty())
+        return false;
     for (const auto &e : m_entries) {
         if (e.term == term)
             return true;
@@ -76,8 +85,11 @@ bool FavoritesController::isFavorite(const QString &term) const
 
 void FavoritesController::toggle(const QString &term)
 {
+    const QString trimmed = term.trimmed();
+    if (trimmed.isEmpty())
+        return;
     for (int i = 0; i < m_entries.size(); ++i) {
-        if (m_entries[i].term == term) {
+        if (m_entries[i].term == trimmed) {
             beginRemoveRows(QModelIndex(), i, i);
             m_entries.removeAt(i);
             endRemoveRows();
@@ -88,7 +100,7 @@ void FavoritesController::toggle(const QString &term)
         }
     }
     beginInsertRows(QModelIndex(), 0, 0);
-    m_entries.prepend({term, QDateTime::currentSecsSinceEpoch()});
+    m_entries.prepend({trimmed, QDateTime::currentSecsSinceEpoch()});
     endInsertRows();
     emit countChanged();
     emit changed();

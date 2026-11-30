@@ -184,6 +184,25 @@ int main(int argc, char *argv[])
         fflush(stdout);
     }
 
+    // AQUA_PATHS=1 : print dictionary paths and the active group (test hook).
+    if (qEnvironmentVariableIsSet("AQUA_PATHS")) {
+        fprintf(stdout, "PATHS activeGroup=<%s> groups=<%s>\n",
+                qUtf8Printable(library.activeGroup()),
+                qUtf8Printable(library.groupNames().join(QLatin1Char('|'))));
+        const auto groupMembers = library.groupMembers(library.activeGroup());
+        for (const QString &m : groupMembers)
+            fprintf(stdout, "  GROUPMEMBER <%s>\n", qUtf8Printable(m));
+        const QStringList paths = library.dictionaryPaths();
+        for (int i = 0; i < paths.size() && i < 4; ++i)
+            fprintf(stdout, "  DICTPATH <%s>\n", qUtf8Printable(paths.at(i)));
+        for (int i = 0; i < paths.size(); ++i) {
+            if (groupMembers.contains(paths.at(i)))
+                fprintf(stdout, "  MATCH <%s>\n", qUtf8Printable(paths.at(i)));
+        }
+        fflush(stdout);
+        _exit(0);
+    }
+
     // AQUA_QUERY=<text> : run a dictionary lookup and report sections (test hook).
     if (qEnvironmentVariableIsSet("AQUA_QUERY")) {
         const QString q = qEnvironmentVariable("AQUA_QUERY");

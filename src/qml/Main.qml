@@ -116,7 +116,10 @@ ApplicationWindow {
 
     Shortcut {
         sequence: "Ctrl+D"
-        onActivated: favorites.toggle(lookup.currentWord)
+        onActivated: {
+            if (lookup.currentWord.length > 0)
+                favorites.toggle(lookup.currentWord);
+        }
     }
     Shortcut {
         sequence: "Ctrl+B"
@@ -414,8 +417,8 @@ ApplicationWindow {
                 Row {
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    anchors.leftMargin: 28
-                    anchors.rightMargin: 28
+                    anchors.leftMargin: Metrics.pageMarginX
+                    anchors.rightMargin: Metrics.pageMarginX
                     anchors.top: parent.top
                     anchors.topMargin: root.toolbarH + root.crumbH + 8
                     height: 24
@@ -540,7 +543,7 @@ ApplicationWindow {
                 Text {
                     visible: favorites.count === 0
                     anchors.centerIn: parent
-                    text: qsTr("收藏夹是空的 · 按 Ctrl+D 收藏当前词")
+                    text: qsTr("生词本还是空的 · 按 Ctrl+D 加入当前词")
                     font.pixelSize: 14
                     color: Theme.label3
                 }
@@ -548,8 +551,8 @@ ApplicationWindow {
                 Row {
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    anchors.leftMargin: 28
-                    anchors.rightMargin: 28
+                    anchors.leftMargin: Metrics.pageMarginX
+                    anchors.rightMargin: Metrics.pageMarginX
                     anchors.top: parent.top
                     anchors.topMargin: root.toolbarH + root.crumbH + 8
                     height: 24
@@ -606,26 +609,6 @@ ApplicationWindow {
                         border.width: 1
                         border.color: Theme.separator
 
-                        AquaIconButton {
-                            anchors.left: parent.left
-                            anchors.leftMargin: 8
-                            anchors.verticalCenter: parent.verticalCenter
-                            icon: "starFill"
-                            accent: true
-                            iconSize: 15
-                            onClicked: favorites.toggle(term)
-                        }
-
-                        Text {
-                            anchors.left: parent.left
-                            anchors.leftMargin: 44
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: term
-                            font.pixelSize: 14
-                            font.weight: Font.Medium
-                            color: Theme.label
-                        }
-
                         MouseArea {
                             id: favMouse
                             anchors.fill: parent
@@ -636,6 +619,27 @@ ApplicationWindow {
                                 sidebar.currentPage = 0;
                                 root.page = "lookup";
                             }
+                        }
+
+                        AquaIconButton {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            icon: "starFill"
+                            accent: true
+                            iconSize: 15
+                            tooltip: qsTr("从生词本删除")
+                            onClicked: favorites.removeAt(index)
+                        }
+
+                        Text {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 44
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: term
+                            font.pixelSize: 14
+                            font.weight: Font.Medium
+                            color: Theme.label
                         }
 
                         AquaIconButton {
@@ -817,9 +821,10 @@ ApplicationWindow {
             }
 
             AquaIconButton {
-                icon: favorites.isFavorite(lookup.currentWord) ? "starFill" : "star"
-                accent: favorites.isFavorite(lookup.currentWord)
-                tooltip: qsTr("收藏 (Ctrl+D)")
+                icon: (favorites.revision, favorites.isFavorite(lookup.currentWord))
+                          ? "starFill" : "star"
+                accent: (favorites.revision, favorites.isFavorite(lookup.currentWord))
+                tooltip: qsTr("加入生词本 (Ctrl+D)")
                 onClicked: favorites.toggle(lookup.currentWord)
             }
             AquaIconButton {
@@ -872,7 +877,7 @@ ApplicationWindow {
 
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: qsTr("%1 / %2 本词典命中").arg(lookup.sectionCount).arg(dictList.totalCount)
+                text: qsTr("%1 / %2 本词典命中").arg(lookup.sectionCount).arg(dictList.visibleDictCount)
                 font.pixelSize: 12
                 color: Theme.label3
             }

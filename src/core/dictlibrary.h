@@ -26,6 +26,8 @@ class DictLibrary : public QAbstractListModel
 
     Q_PROPERTY(int totalCount READ totalCount NOTIFY countChanged)
     Q_PROPERTY(int enabledCount READ enabledCount NOTIFY countChanged)
+    // Dictionaries that are enabled AND inside the active group.
+    Q_PROPERTY(int visibleDictCount READ visibleDictCount NOTIFY countChanged)
     Q_PROPERTY(int totalWords READ totalWords NOTIFY countChanged)
     Q_PROPERTY(QStringList folders READ folders NOTIFY countChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY countChanged)
@@ -60,6 +62,7 @@ public:
 
     int totalCount() const;
     int enabledCount() const;
+    int visibleDictCount() const;
     int totalWords() const;
     int revision() const { return m_revision; }
     QStringList folders() const { return m_folders; }

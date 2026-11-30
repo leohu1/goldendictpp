@@ -11,6 +11,9 @@ WebEngineView {
     // <0 keeps the document's own insets; >=0 overrides the page top padding
     // (used by the scan popup, which has no floating chrome above the article).
     property int pageTopInset: -1
+    // The auto-click test hook must fire once: every navigation loads a new
+    // page whose links would otherwise trigger an endless click chain.
+    property bool autoClicked: false
 
     backgroundColor: Theme.window
 
@@ -39,13 +42,17 @@ WebEngineView {
             // Test hook (AQUA_CLICK_LINK=gdlookup|entry): click the first matching
             // link to verify in-article navigation without a real mouse.
 
-            if (aqua.autoClickLink.length > 0) {
+            if (aqua.autoClickLink.length > 0 && !web.autoClicked) {
                 const prefix = aqua.autoClickLink;
                 runJavaScript("(function(){var as=document.querySelectorAll('a[href]');"
                               + "for(var i=0;i<as.length;i++){var h=as[i].getAttribute('href');"
                               + "if(h && h.indexOf('" + prefix + "')===0){as[i].click();"
                               + "return 'clicked:'+h;}}return 'none';})();",
-                              function (r) { console.log("AQUA-CLICK", r); });
+                              function (r) {
+                                  console.log("AQUA-CLICK", r);
+                                  if (r && r.indexOf("clicked:") === 0)
+                                      web.autoClicked = true;
+                              });
             }
         } else if (request.status === WebEngineView.LoadFailedStatus) {
             console.log("AQUA-WEB load failed:", request.errorString);
@@ -55,22 +62,37 @@ WebEngineView {
     // All link handling lives in C++ (AquaApp::resolveArticleLink) so the same
     // rules are unit-testable and shared with the link diagnostics.
     onNavigationRequested: function (request) {
-        const link = aqua.resolveArticleLink(request.url.toString());
-        const action = link.action;
-        console.log("AQUA-NAV", action, link.word ? link.word : "", request.url.toString().substring(0, 120));
-        if (action === "word") {
+        const raw = request.url.toString();
+        const sentinel = "https://aqua.invalid/link?u=";
+        let target = raw;
+        if (raw.indexOf(sentinel) === 0) {
+            // Custom-scheme hrefs are rewritten to this sentinel by DictLibrary;
+            // an https URL is always delivered here, unlike entry:// clicks.
             request.reject();
+            target = decodeURIComponent(raw.substring(sentinel.length));
+        } else if (/^(entry|mdict|gdlookup|bword|snd|sound|gdau|audio):/i.test(raw)) {
+            request.reject();
+        }
+        const link = aqua.resolveArticleLink(target);
+        const action = link.action;
+        console.log("AQUA-NAV", action, link.word ? link.word : "", target.substring(0, 120));
+        if (action === "word") {
+            if (raw === target)
+                request.reject();
             lookup.submitWord(link.word);
         } else if (action === "anchor") {
             request.accept(); // let the view scroll to the in-page anchor
         } else if (action === "audio") {
-            request.reject();
-            dictList.playArticleSound(request.url.toString());
+            if (raw === target)
+                request.reject();
+            dictList.playArticleSound(target);
         } else if (action === "external") {
-            request.reject();
+            if (raw === target)
+                request.reject();
             Qt.openUrlExternally(request.url);
         } else if (action === "block") {
-            request.reject();
+            if (raw === target)
+                request.reject();
         } else {
             request.accept(); // document loads, plain anchors, unhandled relative URLs
         }

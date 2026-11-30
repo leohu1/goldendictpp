@@ -1,6 +1,7 @@
 #include "articlehtml.h"
 
 #include <QRegularExpression>
+#include <QUrl>
 
 #include <QStringList>
 
@@ -172,6 +173,36 @@ QString sectionHtml(const ArticleSection &section)
 } // namespace
 
 namespace ArticleHtml {
+
+QString rewriteCustomLinks(const QString &html)
+{
+    static const QRegularExpression re(
+        QStringLiteral("href\\s*=\\s*([\"'])([a-zA-Z][a-zA-Z0-9+.\\-]*:[^\"']*)\\1"),
+        QRegularExpression::CaseInsensitiveOption);
+    static const QStringList keep = {
+        QStringLiteral("http"), QStringLiteral("https"), QStringLiteral("mailto"),
+        QStringLiteral("tel"), QStringLiteral("javascript"), QStringLiteral("file"),
+        QStringLiteral("data"), QStringLiteral("about"), QStringLiteral("blob")};
+    QString out;
+    out.reserve(html.size() + 128);
+    int last = 0;
+    auto it = re.globalMatch(html);
+    while (it.hasNext()) {
+        const auto match = it.next();
+        const QString url = match.captured(2);
+        const QString scheme = url.left(url.indexOf(QLatin1Char(':'))).toLower();
+        if (keep.contains(scheme))
+            continue;
+        const QString encoded = QString::fromLatin1(QUrl::toPercentEncoding(url));
+        out += html.mid(last, match.capturedStart() - last);
+        out += QStringLiteral("href=\"https://aqua.invalid/link?u=%1\"").arg(encoded);
+        last = match.capturedEnd();
+    }
+    if (last == 0)
+        return html;
+    out += html.mid(last);
+    return out;
+}
 
 QString buildPage(const QString &word, const QVector<ArticleSection> &sections, bool dark,
                   const QString &emptyHint, int topInset, int bottomInset)

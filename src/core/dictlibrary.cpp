@@ -710,7 +710,7 @@ QVector<ArticleSection> DictLibrary::lookup(const QString &word, int maxPerDict)
                                  "<a href=\"entry://%2\">跳到该词条</a></div>")
                                  .arg(used.toHtmlEscaped(),
                                       QString::fromUtf8(QUrl::toPercentEncoding(used)));
-        sections[0].html.prepend(note);
+        sections[0].html.prepend(ArticleHtml::rewriteCustomLinks(note));
     }
     return sections;
 }
@@ -737,12 +737,13 @@ QVector<ArticleSection> DictLibrary::lookupExact(const QString &word, int maxPer
             html += QStringLiteral(
                         "<div class=\"hw-row\"><span class=\"hw\" style=\"font-size:24px\">%1</span></div>")
                         .arg(hit.first.toHtmlEscaped());
-            html += inlineArticleResources(rewriteAudioElements(normalizeDictMarkup(hit.second),
-                                                [this](const QString &u) {
-                                                    return audioAvailabilityKnown(u)
-                                                        && audioAvailable(u);
-                                                }),
-                                            d.source.get());
+            html += inlineArticleResources(
+                        ArticleHtml::rewriteCustomLinks(rewriteAudioElements(
+                            normalizeDictMarkup(hit.second),
+                            [this](const QString &u) {
+                                return audioAvailabilityKnown(u) && audioAvailable(u);
+                            })),
+                        d.source.get());
             html += QStringLiteral("<hr style=\"border:0;border-top:1px solid var(--sep);margin:12px 0\">");
         }
         if (html.endsWith(QStringLiteral("<hr style=\"border:0;border-top:1px solid var(--sep);margin:12px 0\">")))

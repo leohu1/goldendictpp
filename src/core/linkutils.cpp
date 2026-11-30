@@ -29,7 +29,10 @@ QVariantMap LinkUtils::resolve(const QString &url)
     const QUrlQuery query(parsed);
 
     auto setWord = [&result](const QString &word) {
-        const QString trimmed = word.trimmed();
+        QString trimmed = word.trimmed();
+        // Registered schemes are normalized as entry://word/ (trailing slash).
+        while (trimmed.endsWith(QLatin1Char('/')))
+            trimmed.chop(1);
         result.insert(QStringLiteral("word"), trimmed);
         result.insert(QStringLiteral("action"),
                       trimmed.isEmpty() ? QStringLiteral("ignore") : QStringLiteral("word"));

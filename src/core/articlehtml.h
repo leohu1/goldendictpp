@@ -17,6 +17,13 @@ struct ArticleSection
 
 namespace ArticleHtml {
 
+// Dictionary links use custom schemes (entry://, gdlookup:// …) that
+// Chromium refuses to navigate from a file:// document. Rewrite them to
+// an https sentinel which always reaches WebEngineView.navigationRequested
+// (see ArticleWeb.qml), where the original URL is resolved and routed.
+QString rewriteCustomLinks(const QString &html);
+
+
 // Build a self-contained article document (fragment styling inline) for the
 // WebEngine article view. `dark` selects the palette; `topInset`/`bottomInset`
 // reserve room for the glass chrome that floats above the page. When `sections`

@@ -222,11 +222,17 @@
 - 无索引时页面提示已改为「尚未建立全文索引…」（此前误显示"没有命中"）
 
 已知问题（待后续处理）：
-1. **全文结果 chip / 文章内 `entry://` 链接点击未跳转**：`resolveArticleLink` 对
-   `entry://高兴`、`entry://%E9%AB%98%E5%85%B4` 均正确返回 word，但 Chromium 对
-   `file://` 文档中未注册的自定义 scheme 可能在 `navigationRequested` 之前就拦截；
-   建议在 `QtWebEngineQuick::initialize()` 前用 `QWebEngineUrlScheme::registerScheme`
-   注册 entry/gdlookup（需确认 Host/Path 语法与 percent-encoding）。
+1. ~~**全文结果 chip / 文章内 `entry://` 链接点击未跳转**~~ ✅ 已修复（改用 https 哨兵）
+   - 根因：Chromium 从 `file://` 文档导航到未注册的自定义 scheme 时在
+     `navigationRequested` 之前就拦截（注册 scheme 后则直接加载错误页/空白页），
+     尝试 `QWebEngineUrlScheme` + `QWebEngineUrlSchemeHandler` 均不可靠。
+   - 方案：`ArticleHtml::rewriteCustomLinks()` 把文章与全文页里所有非 http(s)
+     的自定义 scheme href 重写为 `https://aqua.invalid/link?u=<percent-encoded>`；
+     https 导航一定到达 `WebEngineView.navigationRequested`，QML 解析回原 URL，
+     交给 `AquaApp::resolveArticleLink` 路由（查词/发音/外链/屏蔽），再
+     `request.reject()` 并调用对应动作。全文结果页、变体提示、文章内交叉引用统一生效。
+   - 顺带修正注册 scheme 规范化带来的 `entry://word/` 尾斜杠（LinkUtils 统一 trim）。
+   - 测试钩子 `AQUA_CLICK_LINK` 改为一次性触发（否则每次页面加载都会连锁点击）。
 2. 全文索引无取消/暂停；关闭程序时可能残留 `*_FTS_x_temp` 目录（上游行为，重建时自清理）。
 3. 索引实际目录不受 `AQUA_SETTINGS` 隔离（由 gdcore 配置路径决定），测试会写入真实索引目录。
 4. 全文索引陈旧检测仅校验"索引完整性"（finish mark），词典文件更新后需手动删除索引目录才会重建。

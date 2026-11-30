@@ -286,7 +286,7 @@ void LookupController::renderFullTextResults(const QString &word)
                         .arg(href.toHtmlEscaped(), word.toHtmlEscaped());
         }
         html += QStringLiteral("</div>");
-        section.html = html;
+        section.html = ArticleHtml::rewriteCustomLinks(html);
         sections.append(section);
         m_sectionNames.append(section.dictName);
     }

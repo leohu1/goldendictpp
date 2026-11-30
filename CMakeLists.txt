@@ -50,6 +50,7 @@ qt_add_qml_module(goldendictpp
     QML_FILES
         src/qml/Main.qml
         src/qml/ArticleWeb.qml
+        src/qml/AquaButton.qml
         src/qml/AquaIcon.qml
         src/qml/AquaIconButton.qml
         src/qml/AquaSegmented.qml

@@ -279,16 +279,16 @@ ApplicationWindow {
                             anchors.right: parent.right
                             spacing: 8
 
-                            Button {
+                            AquaButton {
                                 text: qsTr("清空")
                                 onClicked: {
                                     translateInput.text = "";
                                     lookup.submitTranslation("");
                                 }
                             }
-                            Button {
+                            AquaButton {
                                 text: qsTr("翻译")
-                                highlighted: true
+                                primary: true
                                 onClicked: lookup.submit(translateInput.text)
                             }
                         }

@@ -68,13 +68,14 @@ ApplicationWindow {
 
             Row {
                 spacing: 8
-                ComboBox {
+                AquaCombo {
                     id: groupPicker
                     width: 220
                     model: dictList.groupNames
                 }
                 AquaButton {
                     text: qsTr("删除分组")
+                    danger: true
                     onClicked: {
                         if (groupPicker.currentText.length > 0)
                             dictList.deleteGroup(groupPicker.currentText);
@@ -316,7 +317,7 @@ ApplicationWindow {
                             label: qsTr("发音设备")
                             hint: qsTr("词典读音从哪个设备播放；点「测试发音」可当场验证")
 
-                            ComboBox {
+                            AquaCombo {
                                 id: audioDeviceCombo
                                 anchors.right: parent.right
                                 anchors.rightMargin: 12
@@ -343,7 +344,7 @@ ApplicationWindow {
                                 }
                             }
 
-                            Button {
+                            AquaButton {
                                 anchors.right: audioDeviceCombo.left
                                 anchors.rightMargin: 8
                                 anchors.verticalCenter: parent.verticalCenter
@@ -436,6 +437,7 @@ ApplicationWindow {
 
                                 AquaButton {
                                     text: qsTr("新建分组")
+                                    primary: true
                                     onClicked: {
                                         groupNameField.text = "";
                                         newGroupDialog.open();
@@ -1127,33 +1129,172 @@ ApplicationWindow {
             }
         }
     }
-    component AquaButton: Button {
-        id: btnRoot
 
-        background: Rectangle {
-            implicitWidth: 82
-            implicitHeight: 28
+
+    // Compact stepper that replaces the stock SpinBox (which looked foreign in
+    // the settings sheet): rounded field with −/+ zones and a centred value.
+    component AquaSpin: Item {
+        id: spinRoot
+        property int value: 0
+        property int from: 180
+        property int to: 360
+        property int stepSize: 12
+
+        implicitWidth: 116
+        implicitHeight: 28
+        width: implicitWidth
+        height: implicitHeight
+
+        function apply(next) {
+            const clamped = Math.max(spinRoot.from, Math.min(spinRoot.to, next));
+            if (clamped !== spinRoot.value)
+                spinRoot.value = clamped;
+        }
+
+        Rectangle {
+            anchors.fill: parent
             radius: 7
-            color: btnRoot.pressed ? Theme.fillActive
-                                   : (btnRoot.hovered ? Theme.fillHover : Theme.fill)
+            color: Theme.fill
             border.width: 1
             border.color: Theme.separator
         }
-        contentItem: Text {
-            text: btnRoot.text
-            font.pixelSize: 12
-            color: btnRoot.enabled ? Theme.label : Theme.label3
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
+
+        Item {
+            x: 2
+            y: 2
+            width: 28
+            height: parent.height - 4
+
+            Rectangle {
+                anchors.fill: parent
+                radius: 6
+                color: minusArea.containsMouse && spinRoot.value > spinRoot.from
+                       ? Theme.fillHover : "transparent"
+            }
+            Text {
+                anchors.centerIn: parent
+                text: "\u2212"
+                font.pixelSize: 15
+                color: spinRoot.value > spinRoot.from ? Theme.label : Theme.label3
+            }
+            MouseArea {
+                id: minusArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                enabled: spinRoot.value > spinRoot.from
+                onClicked: spinRoot.apply(spinRoot.value - spinRoot.stepSize)
+            }
         }
-        HoverHandler { cursorShape: Qt.PointingHandCursor }
+
+        Text {
+            anchors.centerIn: parent
+            text: spinRoot.value
+            font.pixelSize: 12
+            font.family: "Consolas"
+            color: Theme.label
+        }
+
+        Item {
+            x: spinRoot.width - 30
+            y: 2
+            width: 28
+            height: parent.height - 4
+
+            Rectangle {
+                anchors.fill: parent
+                radius: 6
+                color: plusArea.containsMouse && spinRoot.value < spinRoot.to
+                       ? Theme.fillHover : "transparent"
+            }
+            Text {
+                anchors.centerIn: parent
+                text: "+"
+                font.pixelSize: 15
+                color: spinRoot.value < spinRoot.to ? Theme.label : Theme.label3
+            }
+            MouseArea {
+                id: plusArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                enabled: spinRoot.value < spinRoot.to
+                onClicked: spinRoot.apply(spinRoot.value + spinRoot.stepSize)
+            }
+        }
     }
 
-    component AquaSpin: SpinBox {
-        editable: false
-        from: 180
-        to: 360
-        stepSize: 12
+    // Minimal ComboBox: same rounded field as the other settings controls, with
+    // a rounded popup and hover-highlighted rows.
+    component AquaCombo: ComboBox {
+        id: combo
+        implicitHeight: 28
+        implicitWidth: 220
         font.pixelSize: 12
+        hoverEnabled: true
+
+        background: Rectangle {
+            radius: 7
+            color: combo.pressed ? Theme.fillActive
+                 : (combo.hovered ? Theme.fillHover : Theme.fill)
+            border.width: 1
+            border.color: combo.activeFocus ? Theme.accent : Theme.separator
+        }
+
+        contentItem: Text {
+            leftPadding: 10
+            rightPadding: 26
+            text: combo.displayText
+            font.pixelSize: 12
+            color: combo.enabled ? Theme.label : Theme.label3
+            elide: Text.ElideRight
+            verticalAlignment: Text.AlignVCenter
+        }
+
+        indicator: Text {
+            x: combo.width - width - 10
+            y: (combo.height - height) / 2
+            text: "\u25BE"
+            font.pixelSize: 11
+            color: Theme.label3
+        }
+
+        delegate: ItemDelegate {
+            width: combo.width
+            height: 26
+            highlighted: combo.highlightedIndex === index
+            contentItem: Text {
+                leftPadding: 8
+                text: model[combo.textRole] !== undefined
+                      ? model[combo.textRole] : model.display
+                font.pixelSize: 12
+                color: Theme.label
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+            }
+            background: Rectangle {
+                radius: 6
+                color: parent.hovered || parent.highlighted ? Theme.fillHover : "transparent"
+            }
+        }
+
+        popup: Popup {
+            y: combo.height + 4
+            width: combo.width
+            padding: 4
+
+            background: Rectangle {
+                radius: 10
+                color: Theme.surface1
+                border.width: 1
+                border.color: Theme.separator
+            }
+            contentItem: ListView {
+                implicitHeight: contentHeight
+                clip: true
+                model: combo.popup.visible ? combo.delegateModel : null
+                currentIndex: combo.highlightedIndex
+            }
+        }
     }
 }

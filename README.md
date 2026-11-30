@@ -7,6 +7,10 @@
 ![浅色](docs/screenshots/aqua-m3-light.png)
 ![深色](docs/screenshots/aqua-m3-dark.png)
 
+## 许可证
+
+本项目以 **GNU GPL v3** 发布（见 [LICENSE](LICENSE)）：界面外壳自研，词典引擎层计划引入 [goldendict-ng](https://github.com/xiaoyifang/goldendict-ng)（GPLv3）编译为 `gdcore`。
+
 ## 架构（方案 B：QML 外壳 + C++ 引擎）
 
 ```

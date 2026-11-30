@@ -207,6 +207,8 @@ ApplicationWindow {
                             hint: qsTr("工具栏与词典栏的实时背景模糊；软件渲染时自动降级")
 
                             AquaToggle {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
                                 checked: Theme.materials
                                 onClicked: Theme.materials = checked
                             }
@@ -398,6 +400,8 @@ ApplicationWindow {
                             hint: qsTr("在其他应用中复制单个单词时自动弹出（Ctrl+Alt+X 也可手动唤起）")
 
                             AquaToggle {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
                                 checked: aqua.scanPopupEnabled
                                 onClicked: aqua.scanPopupEnabled = checked
                             }
@@ -408,6 +412,8 @@ ApplicationWindow {
                             hint: qsTr("鼠标离开弹窗 500ms 后自动关闭")
 
                             AquaToggle {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
                                 checked: aqua.scanPopupAutoHide
                                 onClicked: aqua.scanPopupAutoHide = checked
                             }
@@ -418,6 +424,8 @@ ApplicationWindow {
                             hint: qsTr("用当前词条打开取词弹窗")
 
                             AquaButton {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
                                 text: qsTr("打开弹窗")
                                 onClicked: aqua.showScanPopup(lookup.currentWord)
                             }

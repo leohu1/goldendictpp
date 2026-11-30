@@ -138,6 +138,8 @@ $env:AQUA_SHOT_PAGE="dicts"        # 设置窗口直接打开词典库页
 | M5 设置窗口 | ✅ | 五页（外观/词典库/取词/快捷键/关于） |
 | M6 全文·翻译·发音 | ✅ | 全文（Xapian）、翻译（离线逐词释义）、发音（QAudioDecoder→QAudioSink）均可用 |
 | M7 发布 | ✅ | `scripts/package.ps1` 生成绿色包（含 OpenCC 数据、英文翻译、version.txt、SHA256SUMS）；安装包/自动更新未做 |
+英文界面：![English UI](docs/screenshots/ui-en.png)
+
 ## 已知限制
 
 - **内置 MDX 解析器不可用**（头/索引解析缺陷，查询恒 0 命中）——已冻结，MDX 一律走 gdcore；见 roadmap 的 D1。

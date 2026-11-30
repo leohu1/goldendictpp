@@ -17,6 +17,7 @@ class AquaApp : public QObject
     Q_PROPERTY(QString groupName READ groupName WRITE setGroupName NOTIFY groupNameChanged)
     Q_PROPERTY(bool scanPopupEnabled READ scanPopupEnabled WRITE setScanPopupEnabled NOTIFY
                    scanPopupEnabledChanged)
+    Q_PROPERTY(QString autoClickLink READ autoClickLink CONSTANT)
     Q_PROPERTY(bool scanPopupAutoHide READ scanPopupAutoHide WRITE setScanPopupAutoHide NOTIFY
                    scanPopupAutoHideChanged)
 
@@ -29,6 +30,7 @@ public:
     QString groupName() const { return m_groupName; }
     void setGroupName(const QString &name);
 
+    QString autoClickLink() const;
     bool scanPopupEnabled() const { return m_scanPopupEnabled; }
     void setScanPopupEnabled(bool value);
     bool scanPopupAutoHide() const { return m_scanPopupAutoHide; }
@@ -44,6 +46,12 @@ public:
     // Applies native window chrome that QML cannot reach: Win11 rounded corners
     // and a dark/light aware frame for frameless windows.
     Q_INVOKABLE void applyNativeChrome(QObject *window, bool dark);
+
+    // Article hyperlinks: maps a link URL to an action the QML view can apply.
+    // Returns { action: "word"|"anchor"|"external"|"audio"|"ignore",
+    //           word, anchor, url }
+    Q_INVOKABLE QVariantMap resolveArticleLink(const QString &url,
+                                               const QString &baseWord = QString()) const;
 
 signals:
     void groupNameChanged();

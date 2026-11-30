@@ -9,6 +9,10 @@
 #include <QVariantList>
 #include <QVector>
 
+#include <QAudioOutput>
+#include <QBuffer>
+#include <QMediaPlayer>
+
 #include "dict/dictsource.h"
 
 struct ArticleSection;
@@ -88,6 +92,15 @@ public:
     // Diagnostics: how many resource references do the articles of `word` carry,
     // and how many of them resolve through MDD? Used by AQUA_MDD_PROBE.
     Q_INVOKABLE QVariantMap mddStats(const QString &word, int maxSamples = 12);
+
+    // Diagnostics: classify every article hyperlink of `word` using the same
+    // resolver the UI uses (AQUA_LINK_PROBE).
+    Q_INVOKABLE QVariantMap linkStats(const QString &word, int maxSamples = 20);
+
+    // Plays an article sound link (sound://x.mp3, snd://, gdau://<id>/path).
+    // Resolves the bytes from the owning dictionary's .mdd. Returns false when
+    // nothing could be played.
+    Q_INVOKABLE bool playArticleSound(const QString &url);
     Q_INVOKABLE QString dictionaryPathInFolder(const QString &folder) const;
     Q_INVOKABLE QVariantList items(const QString &filter) const;
     Q_INVOKABLE QString defaultFolder() const;
@@ -104,6 +117,9 @@ signals:
     void countChanged();
 
 private:
+    std::unique_ptr<QMediaPlayer> m_player;
+    std::unique_ptr<QAudioOutput> m_audioOutput;
+    std::unique_ptr<QBuffer> m_audioBuffer;
     bool m_ftsIndexing = false;
     QString m_ftsProgressText;
     struct DictHandle

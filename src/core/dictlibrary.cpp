@@ -4,7 +4,11 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QHash>
+#include <QAudioOutput>
+#include <QBuffer>
 #include <QDirIterator>
+#include <QMediaPlayer>
+#include <QUrlQuery>
 #include <QtConcurrent>
 #include <QFutureWatcher>
 #include <QFileInfo>
@@ -14,6 +18,7 @@
 
 #include <algorithm>
 #include "articlehtml.h"
+#include "linkutils.h"
 #include "dict/formatregistry.h"
 #ifdef GDPP_WITH_GDCCORE
 #include "dict/gdcore/gdcore_source.h"
@@ -744,4 +749,115 @@ QVariantMap DictLibrary::mddStats(const QString &word, int maxSamples)
     result.insert(QStringLiteral("schemes"), schemes);
     result.insert(QStringLiteral("misses"), misses);
     return result;
+}
+QVariantMap DictLibrary::linkStats(const QString &word, int maxSamples)
+{
+    QVariantMap result;
+    QHash<QString, int> actions;
+    QHash<QString, int> schemes;
+    QString firstAudio;
+    QString firstWordLink;
+    QStringList unknownSchemeSamples;
+    QStringList ignoredSamples;
+    int total = 0;
+
+    for (const auto &d : m_dicts) {
+        if (!d.enabled || !d.valid || !d.source)
+            continue;
+        for (const auto &hit : d.source->lookup(word, 50)) {
+            static const QRegularExpression re(
+                QStringLiteral("<a\\b[^>]*href\\s*=\\s*[\"']([^\"']+)[\"']"),
+                QRegularExpression::CaseInsensitiveOption);
+            auto it = re.globalMatch(hit.second);
+            while (it.hasNext()) {
+                const QString url = it.next().captured(1).trimmed();
+                if (url.isEmpty())
+                    continue;
+                ++total;
+                const QVariantMap link = LinkUtils::resolve(url);
+                const QString action = link.value(QStringLiteral("action")).toString();
+                ++actions[action];
+                const int sep = url.indexOf(QLatin1String("://"));
+                const QString scheme =
+                    sep > 0 ? url.left(sep).toLower()
+                            : (url.startsWith(QLatin1Char('#')) ? QStringLiteral("anchor-raw")
+                                                                 : QStringLiteral("relative"));
+                ++schemes[scheme];
+                if (action == QLatin1String("audio") && firstAudio.isEmpty())
+                    firstAudio = url;
+                if (action == QLatin1String("word") && firstWordLink.isEmpty()) {
+                    const QVariantMap linkWord = LinkUtils::resolve(url);
+                    firstWordLink = linkWord.value(QStringLiteral("word")).toString();
+                }
+                if (action == QLatin1String("ignore") && unknownSchemeSamples.size() < maxSamples) {
+                    if (sep > 0 && scheme != QLatin1String("mailto") && scheme != QLatin1String("javascript"))
+                        unknownSchemeSamples << QStringLiteral("%1 | %2").arg(d.name, url);
+                    else
+                        ignoredSamples << QStringLiteral("%1 | %2").arg(d.name, url);
+                }
+            }
+        }
+    }
+
+    QVariantMap actionMap;
+    for (auto it = actions.cbegin(); it != actions.cend(); ++it)
+        actionMap.insert(it.key(), it.value());
+    QVariantMap schemeMap;
+    for (auto it = schemes.cbegin(); it != schemes.cend(); ++it)
+        schemeMap.insert(it.key(), it.value());
+    result.insert(QStringLiteral("total"), total);
+    result.insert(QStringLiteral("actions"), actionMap);
+    result.insert(QStringLiteral("schemes"), schemeMap);
+    result.insert(QStringLiteral("firstAudio"), firstAudio);
+    result.insert(QStringLiteral("firstWordLink"), firstWordLink);
+    result.insert(QStringLiteral("unknown"), unknownSchemeSamples);
+    result.insert(QStringLiteral("ignored"), ignoredSamples);
+    return result;
+}
+
+bool DictLibrary::playArticleSound(const QString &url)
+{
+    QByteArray data;
+    const QString raw = url.trimmed();
+    if (raw.startsWith(QLatin1String("gdau://")) || raw.startsWith(QLatin1String("audio://"))) {
+#ifdef GDPP_WITH_GDCCORE
+        const int sep = raw.indexOf(QLatin1String("://"));
+        const QString rest = raw.mid(sep + 3);
+        const int slash = rest.indexOf(QLatin1Char('/'));
+        const QString dictId = slash > 0 ? rest.left(slash) : rest;
+        const QString path = slash > 0 ? rest.mid(slash + 1) : QString();
+        QString mime;
+        data = gdcoreResource(dictId, path, &mime);
+#endif
+    } else {
+        // sound:// / snd:// carry a bare MDD path: ask each dictionary in turn.
+        QString path = raw;
+        const int sep = raw.indexOf(QLatin1String("://"));
+        if (sep > 0)
+            path = raw.mid(sep + 3);
+        path = QUrl::fromPercentEncoding(path.toUtf8());
+        for (const auto &d : m_dicts) {
+            if (!d.enabled || !d.valid || !d.source)
+                continue;
+            data = d.source->resource(path);
+            if (data.isEmpty())
+                data = d.source->resource(QLatin1Char('/') + path);
+            if (!data.isEmpty())
+                break;
+        }
+    }
+    if (data.isEmpty())
+        return false;
+
+    if (!m_player) {
+        m_audioOutput = std::make_unique<QAudioOutput>();
+        m_player = std::make_unique<QMediaPlayer>();
+        m_player->setAudioOutput(m_audioOutput.get());
+    }
+    m_audioBuffer = std::make_unique<QBuffer>();
+    m_audioBuffer->setData(data);
+    m_audioBuffer->open(QIODevice::ReadOnly);
+    m_player->setSourceDevice(m_audioBuffer.get(), QUrl());
+    m_player->play();
+    return true;
 }

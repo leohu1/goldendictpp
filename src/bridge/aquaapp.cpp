@@ -1,14 +1,22 @@
 #include "aquaapp.h"
 
+#include "core/linkutils.h"
+
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <QAbstractNativeEventFilter>
 #include <QGuiApplication>
 #include <QClipboard>
+#include <QRegularExpression>
+#include <QUrl>
+#include <QUrlQuery>
 #endif
 #include "settingspath.h"
 
 #include <QClipboard>
+#include <QRegularExpression>
+#include <QUrl>
+#include <QUrlQuery>
 #include <QGuiApplication>
 #include <QWindow>
 
@@ -168,4 +176,15 @@ void AquaApp::applyNativeChrome(QObject *window, bool dark)
     Q_UNUSED(window);
     Q_UNUSED(dark);
 #endif
+}
+
+QVariantMap AquaApp::resolveArticleLink(const QString &url, const QString &) const
+{
+    return LinkUtils::resolve(url);
+}
+QString AquaApp::autoClickLink() const
+{
+    // Test hook: after an article loads, the QML view clicks the first matching
+    // link so link navigation can be verified headlessly.
+    return qEnvironmentVariable("AQUA_CLICK_LINK");
 }

@@ -32,6 +32,7 @@ qt_add_executable(goldendictpp WIN32
     src/dict/xdxf/xdxf.h           src/dict/xdxf/xdxf.cpp
     src/dict/dictd/dictd.h         src/dict/dictd/dictd.cpp
     src/core/articlehtml.h         src/core/articlehtml.cpp
+    src/core/linkutils.h           src/core/linkutils.cpp
 )
 
 target_include_directories(goldendictpp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)

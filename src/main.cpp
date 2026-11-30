@@ -181,6 +181,36 @@ int main(int argc, char *argv[])
         _exit(0);
     }
 
+    // AQUA_LINK_PROBE=<word> : classify article hyperlinks with the UI resolver.
+    if (qEnvironmentVariableIsSet("AQUA_LINK_PROBE")) {
+        const QVariantMap stats =
+            library.linkStats(qEnvironmentVariable("AQUA_LINK_PROBE"), 20);
+        fprintf(stdout, "LINK total=%d\n", stats.value(QStringLiteral("total")).toInt());
+        const QVariantMap actions = stats.value(QStringLiteral("actions")).toMap();
+        fprintf(stdout, "LINK actions:");
+        for (auto it = actions.cbegin(); it != actions.cend(); ++it)
+            fprintf(stdout, " %s=%d", qUtf8Printable(it.key()), it.value().toInt());
+        fprintf(stdout, "\nLINK schemes:");
+        const QVariantMap schemes = stats.value(QStringLiteral("schemes")).toMap();
+        for (auto it = schemes.cbegin(); it != schemes.cend(); ++it)
+            fprintf(stdout, " %s=%d", qUtf8Printable(it.key()), it.value().toInt());
+        fprintf(stdout, "\n");
+        for (const QString &s : stats.value(QStringLiteral("unknown")).toStringList())
+            fprintf(stdout, "LINK unhandled: %s\n", qUtf8Printable(s));
+        for (const QString &s : stats.value(QStringLiteral("ignored")).toStringList())
+            fprintf(stdout, "LINK ignored: %s\n", qUtf8Printable(s));
+        if (qEnvironmentVariableIsSet("AQUA_AUDIO_PROBE")) {
+            const QString url = stats.value(QStringLiteral("firstAudio")).toString();
+            fprintf(stdout, "LINK firstAudio=%s\n", qUtf8Printable(url));
+            if (!url.isEmpty())
+                fprintf(stdout, "LINK play=%d\n", int(library.playArticleSound(url)));
+        }
+        fprintf(stdout, "LINK firstWordLink=%s\n",
+                qUtf8Printable(stats.value(QStringLiteral("firstWordLink")).toString()));
+        fflush(stdout);
+        _exit(0);
+    }
+
     // AQUA_MDD_PROBE=<word> : report MDD resource statistics for that word, then exit.
     if (qEnvironmentVariableIsSet("AQUA_MDD_PROBE")) {
         const QVariantMap stats =

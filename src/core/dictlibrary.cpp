@@ -42,6 +42,7 @@ const char *const kColorCycle[] = {"accent", "green", "orange", "purple", "red"}
 
 // Defined further down; declared here because lookup() needs it.
 QString firstAudioUrl(const QString &html);
+QString rewriteAudioElements(const QString &html);
 
 // Audio diagnostics are off unless AQUA_AUDIO_DEBUG is set.
 bool audioDebugEnabled()
@@ -196,6 +197,18 @@ QString inlineArticleResources(const QString &html, const DictSource *source)
             || url.startsWith(QLatin1String("sound:")) || url.startsWith(QLatin1String("snd:"))
             || url.startsWith(QLatin1String("mailto:")) || url.startsWith(QLatin1Char('#'))) {
             continue;
+        }
+        // Pronunciation links must stay as gdau://…: inlining the audio bytes
+        // turns them into data: URIs, which the navigation handler correctly
+        // ignores — so clicking a speaker did nothing.
+        {
+            const QString lower = url.toLower();
+            const bool audioExt = lower.endsWith(QLatin1String(".spx"))
+                || lower.endsWith(QLatin1String(".mp3")) || lower.endsWith(QLatin1String(".wav"))
+                || lower.endsWith(QLatin1String(".ogg")) || lower.endsWith(QLatin1String(".opus"))
+                || lower.endsWith(QLatin1String(".flac"));
+            if (audioExt && url.contains(QLatin1String("://")))
+                continue;
         }
         // bres:// / gdau:// carry the owning dictionary id; fetch the bytes here
         // and inline them. (Chromium refuses custom-scheme sub-resources when the
@@ -673,7 +686,8 @@ QVector<ArticleSection> DictLibrary::lookup(const QString &word, int maxPerDict)
             html += QStringLiteral(
                         "<div class=\"hw-row\"><span class=\"hw\" style=\"font-size:24px\">%1</span></div>")
                         .arg(hit.first.toHtmlEscaped());
-            html += inlineArticleResources(normalizeDictMarkup(hit.second), d.source.get());
+            html += inlineArticleResources(rewriteAudioElements(normalizeDictMarkup(hit.second)),
+                                            d.source.get());
             html += QStringLiteral("<hr style=\"border:0;border-top:1px solid var(--sep);margin:12px 0\">");
         }
         if (html.endsWith(QStringLiteral("<hr style=\"border:0;border-top:1px solid var(--sep);margin:12px 0\">")))
@@ -1647,6 +1661,8 @@ bool DictLibrary::playPcmViaSink(const QByteArray &data)
     QBuffer buffer;
     buffer.setData(pcm);
     buffer.open(QIODevice::ReadOnly);
+    // Immediate feedback (and the routing target) so a short clip is not missed.
+    emit audioPlaybackStarted(QStringLiteral("正在播放 → %1").arg(device.description()));
     sink.start(&buffer);
 
     // Wait until the sink drained the buffer (or give up after 5 s).
@@ -1690,3 +1706,77 @@ void DictLibrary::stopPcmPlayback()
 {
     // No persistent sink is kept; each clip drains its own buffer.
 }
+
+namespace {
+
+// Dictionaries embed their own speaker icons in many flavours: an anchor whose
+// href is sound://…, an <img src="sound:…">, or an anchor whose onclick calls a
+// JS helper with the audio path. Chromium runs the JS but there is no page
+// bridge, so nothing plays. Rewriting them into plain anchors with an
+// explicit "▶" label makes every speaker behave like the card-header button
+// (real clicks then reach QML's navigation handler).
+QString rewriteAudioElements(const QString &html)
+{
+    static const QRegularExpression audioScheme(
+        QStringLiteral("^(?:gdau|audio|sound|snd)://"),
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression audioPath(
+        QStringLiteral("[\"']([^\"']*(?:sound|gdau|audio|\\.spx|\\.mp3|\\.wav|\\.ogg)[^\"']*)[\"']"),
+        QRegularExpression::CaseInsensitiveOption);
+
+    QString out = html;
+
+    // 1) <img src="sound:…"> / <img src="gdau:…"> → a labelled anchor.
+    static const QRegularExpression imgRe(
+        QStringLiteral("<img\\b[^>]*\\bsrc\\s*=\\s*[\"']((?:sound|snd|gdau|audio):[^\"']+)[\"'][^>]*>"),
+        QRegularExpression::CaseInsensitiveOption);
+    out.replace(imgRe, QStringLiteral("<a href=\"\\1\" title=\"发音\">&#9654;</a>"));
+
+    // 2) Anchors that already carry an audio href: replace their contents with ▶.
+    static const QRegularExpression anchorRe(
+        QStringLiteral("<a\\b([^>]*?)>([\\s\\S]*?)</a>"),
+        QRegularExpression::CaseInsensitiveOption);
+    QString result;
+    qsizetype last = 0;
+    auto it = anchorRe.globalMatch(out);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        const QString attrs = m.captured(1);
+        QString href;
+        static const QRegularExpression hrefRe(
+            QStringLiteral("\\bhref\\s*=\\s*[\"']([^\"']+)[\"']"),
+            QRegularExpression::CaseInsensitiveOption);
+        const auto hm = hrefRe.match(attrs);
+        if (hm.hasMatch())
+            href = hm.captured(1);
+        QString audioUrl = href;
+        if (!audioScheme.match(audioUrl).hasMatch()) {
+            // 3) No audio href: look for an audio path inside onclick="…".
+            static const QRegularExpression onclickRe(
+                QStringLiteral("\\bonclick\\s*=\\s*\"([^\"]*)\""),
+                QRegularExpression::CaseInsensitiveOption);
+            const auto om = onclickRe.match(attrs);
+            if (om.hasMatch()) {
+                const auto pm = audioPath.match(om.captured(1));
+                if (pm.hasMatch())
+                    audioUrl = pm.captured(1);
+            }
+        }
+        if (!audioScheme.match(audioUrl).hasMatch()) {
+            continue;
+        }
+        result += out.mid(last, m.capturedStart() - last);
+        result += QStringLiteral("<a class=\"spk\" href=\"%1\" title=\"发音\" "
+                                 "style=\"padding:2px 7px;border-radius:10px;"
+                                 "border:1px solid var(--sep);text-decoration:none;"
+                                 "font-size:12px;color:var(--accent)\">&#9654;</a>")
+                      .arg(audioUrl.toHtmlEscaped());
+        last = m.capturedEnd();
+    }
+    if (last == 0)
+        return out;
+    result += out.mid(last);
+    return result;
+}
+
+} // namespace

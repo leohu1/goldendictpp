@@ -299,7 +299,7 @@ ApplicationWindow {
 
                         SettingsRow {
                             label: qsTr("发音设备")
-                            hint: qsTr("词典读音（如 M&W 的发音）从哪个设备播放")
+                            hint: qsTr("词典读音从哪个设备播放；点「测试发音」可当场验证")
 
                             ComboBox {
                                 id: audioDeviceCombo

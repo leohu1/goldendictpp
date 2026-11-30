@@ -149,11 +149,17 @@ QString sectionHtml(const ArticleSection &section)
     if (!section.tag.isEmpty())
         head += QStringLiteral("<span class=\"tag\">%1</span>").arg(section.tag.toHtmlEscaped());
     if (!section.audioUrl.isEmpty()) {
+        // Real pill button: the bare emoji was too small a hit target and did not
+        // look clickable at all.
         head += QStringLiteral(
                     "<a class=\"spk\" href=\"%1\" title=\"%2\" "
-                    "style=\"margin-left:8px;text-decoration:none;font-size:14px\">&#128266;</a>")
+                    "style=\"margin-left:10px;padding:3px 10px;border-radius:11px;"
+                    "border:1px solid var(--sep);text-decoration:none;font-size:12px;"
+                    "display:inline-block;line-height:16px;color:var(--accent)\">"
+                    "&#9654;&nbsp;%3</a>")
                     .arg(section.audioUrl.toHtmlEscaped(),
-                         QStringLiteral("播放发音").toHtmlEscaped());
+                         QStringLiteral("播放发音").toHtmlEscaped(),
+                         QStringLiteral("发音").toHtmlEscaped());
     }
     head += QStringLiteral("</div>");
     return QStringLiteral("<section class=\"card\">%1<div class=\"body\">%2</div></section>")

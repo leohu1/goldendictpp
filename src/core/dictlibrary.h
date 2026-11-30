@@ -160,6 +160,7 @@ signals:
     // Emitted once when the endpoint volume is too low to hear 0.5 s audio.
     void audioVolumeWarning(const QString &message);
     void audioPlaybackFailed(const QString &message);
+    void audioPlaybackStarted(const QString &message);
 
 private:
     bool startPlayback(const QByteArray &data);

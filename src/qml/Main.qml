@@ -89,6 +89,9 @@ ApplicationWindow {
         function onAudioPlaybackFailed(message) {
             root.toast(message);
         }
+        function onAudioPlaybackStarted(report) {
+            root.toast(qsTr("🔊 %1").arg(report));
+        }
     }
     Connections {
         target: aqua

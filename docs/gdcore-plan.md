@@ -1,0 +1,73 @@
+# gdcore 引入方案（goldendict-ng 编译为静态库）
+
+状态：**可行性已验证，尚未开始编译**（本轮只完成取源与依赖盘点）。分支参考 `third_party/goldendict-ng`（稀疏检出 `src/`，3.2 MB）。
+
+## 1. 源码结构（实测）
+
+```
+src/dict/     66 个文件 —— 格式实现（mdx/stardict/dsl/xdxf/dictd/bgl/epwing/zim/slob/sdict/mediawiki…）
+src/common/   28 个文件 —— 公共设施（utf8、morphology、dsl_details、iconv、zlib 包装等）
+```
+
+## 2. 第三方依赖（实测头文件引用）
+
+| 依赖 | 出现在 | 说明 |
+|---|---|---|
+| `zlib.h` | stardict.cc、bgl.cc（及 common） | 已有：Qt 自带 `QtZlib`，可复用 |
+| `hunspell/hunspell.hxx` | hunspell.cc（词形还原） | 需 vcpkg 安装，可先关闭 |
+| `iconv.hh` | common/iconv.hh（GNU libiconv） | Windows 上需 libiconv 或替换为 Qt `QStringConverter`（建议改） |
+| xapian / lzma / bzlib / zim / libdeflate / utf8proc | 未在 `src/dict` 直接出现 | 由 `fulltextsearch`、`zim.cc`/`slob.cc` 的 `#ifdef` 分支控制；**可按需裁剪** |
+
+## 3. UI 耦合（实测）
+
+- `src/dict` 中仅 `loaddictionaries.cc` 依赖 Qt Widgets（`QWidget/QMessageBox`）——它是"扫描并构建词典列表"的胶水层，**可排除**，由我们的 `DictLibrary` 替代。
+- 其余 `dict/*` 只依赖 Qt Core/Gui（`QPainter`、`QSvgRenderer`、`QXmlStreamReader` 等），与 Widgets 无关，适合做成库。
+- `mdx.cc` 只用 Qt 容器 + zlib，无外部重依赖。
+
+## 4. 依赖获取方式
+
+goldendict-ng 自带 vcpkg-export（GitHub Release `vcpkg_260930_*.zip`，CMake 里 `FetchContent` 自动下载），包含 xapian/hunspell/zlib 等预编译包——比自行引导 vcpkg 快得多。两种路径：
+
+- **A（推荐，快）**：借用它的 `vcpkg-export` 作为工具链，仅构建我们自己的 `gdcore` 目标。
+- **B（干净，慢）**：自建 vcpkg + `vcpkg install xapian hunspell libiconv`（约 30-60 分钟编译）。
+
+## 5. gdcore 目标草案（CMake）
+
+```cmake
+# third_party/goldendict-ng/CMakeLists.gdcore.cmake（新增，不改上游文件）
+set(GD_SRC ${CMAKE_CURRENT_LIST_DIR}/src)
+add_library(gdcore STATIC
+  ${GD_SRC}/dict/mdx.cc        ${GD_SRC}/dict/mdictparser.cc
+  ${GD_SRC}/dict/stardict.cc   ${GD_SRC}/dict/btreeidx.cc
+  ${GD_SRC}/dict/chunkedstorage.cc
+  ${GD_SRC}/dict/dsl.cc        ${GD_SRC}/dict/dsl_details.cc
+  ${GD_SRC}/dict/xdxf.cc       ${GD_SRC}/dict/xdxf2html.cc
+  ${GD_SRC}/dict/dictdfiles.cc
+  ${GD_SRC}/dict/bgl.cc ${GD_SRC}/dict/bgl_babylon.cc
+  ${GD_SRC}/dict/sdict.cc ${GD_SRC}/dict/dictionary.cc
+  # common 子集：utf8/zlib 包装/synonyms 等（按编译报错逐步补）
+)
+target_include_directories(gdcore PUBLIC ${GD_SRC} ${GD_SRC}/common)
+target_link_libraries(gdcore PUBLIC Qt6::Core Qt6::Gui Qt6::Network ZLIB::ZLIB)
+# 排除：loaddictionaries.cc（依赖 Widgets）、zim/slob/epwing（外部库）、hunspell（可选）
+```
+
+适配层：新增 `src/dict/gdcore/gdcore_source.h`，实现我们的 `DictSource` 接口，内部调用
+`Mdx::Mdx(...)` / `Stardict::Stardict(...)` 的 `findHeadwords` + `getArticle`，把返回 HTML 直接送入
+现有 `ArticleHtml` 渲染管线。
+
+## 6. 下一步（按顺序，每步可独立验收）
+
+1. 下载 vcpkg-export（约 150 MB），配置 `CMAKE_TOOLCHAIN_FILE`。
+2. 建立 `gdcore` 目标并编译 **mdx + stardict + dsl + xdxf + dictd** 五个格式子集，跑通单元验证（对 F:\DICT 抽样 3 本词典取词比对）。
+3. 接入 `formatregistry.cpp`：优先用 gdcore，失败时回退现有自研解析器（双轨并存，可灰度）。
+4. 待 P1 的 MDD 资源：gdcore 的 `mdx.cc` 已实现 MDD 取资源，接入后图片/发音可一并解决。
+5. 之后再考虑 Xapian 全文与 zim/epwing（依赖更大，单独评估）。
+
+## 7. 风险
+
+- goldendict-ng 以 GPLv3 发布：引入后本项目也需 GPLv3 兼容（当前尚无 LICENSE 文件，需表态）。
+- vcpkg-export 与我们的 Qt 6.9.3 / MSVC 2026 组合未经上游验证，可能出现 ABI 或 zlib 符号冲突（Qt 的 zlib 是 `z_` 前缀，可避免冲突）。
+- 上游 `dict/*` 与 `config.hh`/`global` 单例耦合较深，裁剪时需补桩（`initializing.hh` 等）。
+
+> 本轮取源：goldendict-ng@da2ad28（稀疏检出 src/）；third_party/ 已加入 .gitignore，可用同命令复原。

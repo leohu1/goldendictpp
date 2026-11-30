@@ -199,9 +199,11 @@ GlassBar {
                             bar.chipDragging = true;
                             bar.dropIndex = target;
                             if (target >= 0) {
+                                // markerPoint() is Flow-local; the marker lives in the
+                                // bar, so add the Flow's offset inside the bar.
                                 const p = chipDrag.markerPoint();
-                                bar.dropX = p.x;
-                                bar.dropY = Math.max(4, p.y - 12);
+                                bar.dropX = chipsFlow.x + p.x;
+                                bar.dropY = chipsFlow.y + p.y;
                             }
                         }
                     }

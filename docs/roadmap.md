@@ -66,7 +66,7 @@
    - 新增 `ChipDragHelper`（`src/bridge/chipdraghelper.{h,cpp}`）：`QCursor::pos()` →
      `QQuickWindow::mapFromGlobal()` → 按 `QQuickItem::mapToScene()` 快照的芯片矩形做行感知命中，
      返回最终模型索引；QML 只画插入线并调用 `moveDictionary`。
-   - 实测：行内向右 0→3、行内向左 2→0、跨行 0→8（第二行第 4 槽）均一次到位；
+   - 插入线坐标修正：`markerPoint()` 是 Flow 局部坐标，标记画在 bar 上，需叠加 `chipsFlow.x/y`，并对齐芯片顶部（高 24）；横跨行验证均在目标芯片正上方。`, `r`n  - 实测：行内向右 0→3、行内向左 2→0、跨行 0→8（第二行第 4 槽）均一次到位；
      拖拽中插入线画在目标行（`docs/screenshots/chip-drag-cpp.png`）。
    - 调试钩子：`AQUA_DRAG_DEBUG=1` 打印每枚芯片矩形与落点计算。
 

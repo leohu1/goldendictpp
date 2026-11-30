@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QAtomicInt>
 #include <QDateTime>
 #include <QObject>
 #include <QSettings>
@@ -89,6 +90,8 @@ public:
     bool ftsIndexing() const { return m_ftsIndexing; }
     QString ftsProgressText() const { return m_ftsProgressText; }
     Q_INVOKABLE void buildFullTextIndexes();
+    // Aborts the running background build after the current dictionary.
+    Q_INVOKABLE void cancelFullTextIndexing();
     // Returns [{ dict: QString, word: QString }] across all indexed dictionaries.
     Q_INVOKABLE QVariantList fullTextSearch(const QString &query, int maxPerDict = 100);
     // Headwords of one dictionary (used by the results page grouping).
@@ -196,6 +199,7 @@ private:
     QHash<QString, QStringList> m_groups;
     QString m_activeGroup;
     bool m_ftsIndexing = false;
+    QAtomicInt m_ftsCancel;
     QString m_ftsProgressText;
     struct DictHandle
     {

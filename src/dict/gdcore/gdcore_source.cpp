@@ -1,7 +1,10 @@
 #include "gdcore_source.h"
 
+#include "bridge/settingspath.h"
+
 #include <QCoreApplication>
 #include <QDir>
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QSemaphore>
 #include <QEventLoop>
@@ -172,7 +175,25 @@ public:
 
     bool hasFullTextIndex() const override { return m_dict && m_dict->haveFTSIndex(); }
 
-    bool buildFullTextIndex(QString *error) override
+    bool fullTextIndexIsStale() const override
+    {
+        auto *bt = dynamic_cast<BtreeIndexing::BtreeDictionary *>(m_dict.get());
+        if (!bt || !m_dict->haveFTSIndex())
+            return false;
+        const QString path = QString::fromStdString(bt->ftsIndexName());
+        const QFileInfo indexInfo(path);
+        if (!indexInfo.exists())
+            return false;
+        const QDateTime indexedAt = indexInfo.lastModified();
+        for (const auto &file : m_dict->getDictionaryFilenames()) {
+            const QFileInfo dictInfo(QString::fromStdString(file));
+            if (dictInfo.exists() && dictInfo.lastModified() > indexedAt)
+                return true;
+        }
+        return false;
+    }
+
+    bool buildFullTextIndex(QString *error, QAtomicInt *cancel) override
     {
         auto *bt = dynamic_cast<BtreeIndexing::BtreeDictionary *>(m_dict.get());
         if (!bt) {
@@ -180,9 +201,30 @@ public:
                 *error = QStringLiteral("该词典不支持全文检索");
             return false;
         }
-        if (m_dict->haveFTSIndex() && !FtsHelpers::ftsIndexIsOldOrBad(bt))
+        const bool complete = m_dict->haveFTSIndex() && !FtsHelpers::ftsIndexIsOldOrBad(bt);
+        const bool stale = complete && fullTextIndexIsStale();
+        if (complete && !stale)
             return true;
+        if (cancel && cancel->loadRelaxed() != 0) {
+            if (error)
+                *error = QStringLiteral("已取消");
+            return false;
+        }
         try {
+            // A stale (dictionary newer than index) or incomplete index must be
+            // discarded first: makeFTSIndex() only rebuilds when it considers
+            // the index missing.
+            if (!complete || stale) {
+                const QString oldPath = QString::fromStdString(bt->ftsIndexName());
+                const QFileInfo oldInfo(oldPath);
+                if (oldInfo.isDir())
+                    QDir(oldPath).removeRecursively();
+                else
+                    QFile::remove(oldPath);
+                QDir tempDir(oldPath + QStringLiteral("_temp"));
+                if (tempDir.exists())
+                    tempDir.removeRecursively();
+            }
             // Persist the "full-index enabled" flag first: makeFTSIndex() bails
             // out with "User abort" when canFTS() is false.
             Metadata::saveFullIndex(bt->getContainingFolder().toStdString(),
@@ -190,8 +232,22 @@ public:
             m_dict->setFtsEnabled(true);
             // Virtual call: the format implementation builds on a duplicate
             // instance and flips the "have FTS index" flag itself.
-            QAtomicInt cancel;
-            m_dict->makeFTSIndex(cancel);
+            QElapsedTimer timer;
+            timer.start();
+            QAtomicInt localCancel;
+            QAtomicInt &cancelFlag = cancel ? *cancel : localCancel;
+            m_dict->makeFTSIndex(cancelFlag);
+            const qint64 elapsedMs = timer.elapsed();
+            const size_t articles = m_dict->getArticleCount();
+            const double rate = elapsedMs > 0 ? double(articles) * 1000.0 / double(elapsedMs) : 0;
+            fprintf(stderr,
+                    "[fts] built <%s>: %lld articles in %lld ms (%.0f articles/s)\n",
+                    m_dict->getName().c_str(), (long long)articles, (long long)elapsedMs, rate);
+            if (cancel && cancel->loadRelaxed() != 0) {
+                if (error)
+                    *error = QStringLiteral("已取消");
+                return false;
+            }
             return m_dict->haveFTSIndex();
         } catch (const std::exception &e) {
             if (error)
@@ -375,12 +431,16 @@ std::vector<std::shared_ptr<DictSource>> makeGdcoreSources(const std::vector<std
 
 std::shared_ptr<DictSource> openGdcore(const QString &path, QString *error)
 {
+    // Keep the engine index next to the settings file so AQUA_SETTINGS can
+    // isolate it (tests must not touch the real profile's index directory).
     const QString indexDir =
-        QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
-        + QStringLiteral("/gdcore-index");
+        QFileInfo(aquaSettingsPath()).absolutePath() + QStringLiteral("/gdcore-index");
     QDir().mkpath(indexDir);
     try {
-        auto sources = makeGdcoreSources({path.toStdString()}, indexDir.toStdString());
+        // The engine concatenates indicesDir + dictionaryId, so it must end with
+        // a separator or the index DBs land next to (not inside) the directory.
+        std::string indicesDir = (indexDir + QLatin1Char('/')).toStdString();
+        auto sources = makeGdcoreSources({path.toStdString()}, indicesDir);
         if (!sources.empty())
             return sources.front();
         if (error)

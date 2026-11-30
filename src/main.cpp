@@ -491,6 +491,11 @@ int main(int argc, char *argv[])
     // AQUA_FTS_BUILD=1 : kick off full-text index building at startup.
     if (qEnvironmentVariableIsSet("AQUA_FTS_BUILD")) {
         library.buildFullTextIndexes();
+        // AQUA_FTS_CANCEL_MS=<n> : cancel the build after n milliseconds.
+        if (qEnvironmentVariableIsSet("AQUA_FTS_CANCEL_MS")) {
+            QTimer::singleShot(qEnvironmentVariableIntValue("AQUA_FTS_CANCEL_MS"),
+                               &library, [&library] { library.cancelFullTextIndexing(); });
+        }
         // AQUA_FTS_WAIT=1 : block until the background indexing job finishes,
         // print the resulting status and exit (deterministic FTS tests).
         if (qEnvironmentVariableIsSet("AQUA_FTS_WAIT")) {

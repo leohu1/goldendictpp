@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QAtomicInt>
 #include <QPair>
 #include <QString>
 #include <QStringList>
@@ -28,8 +29,17 @@ public:
     // Full-text search support (Xapian index inside the dictionary engine).
     virtual bool supportsFullText() const { return false; }
     virtual bool hasFullTextIndex() const { return false; }
-    // Blocking; long for big dictionaries. Returns false and fills `error` on failure.
-    virtual bool buildFullTextIndex(QString *error) { Q_UNUSED(error); return false; }
+    // True when the on-disk index predates the dictionary files (dictionary was
+    // updated/regenerated), so the index must be rebuilt before it can be trusted.
+    virtual bool fullTextIndexIsStale() const { return false; }
+    // Blocking; long for big dictionaries. Returns false and fills `error` on
+    // failure. `cancel` (optional) aborts the build when set to non-zero.
+    virtual bool buildFullTextIndex(QString *error, QAtomicInt *cancel = nullptr)
+    {
+        Q_UNUSED(error);
+        Q_UNUSED(cancel);
+        return false;
+    }
     // Returns matching headwords (empty when no index / no matches).
     virtual QStringList fullText(const QString &query, int maxResults) const
     {

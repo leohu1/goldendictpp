@@ -472,12 +472,19 @@ ApplicationWindow {
                                     : qsTr("首次建立较慢（按词典规模从几秒到几分钟），索引会持久保存")
 
                             AquaButton {
-                                text: dictList.ftsIndexing ? qsTr("建立中…") : qsTr("建立全文索引")
-                                enabled: !dictList.ftsIndexing && dictList.ftsTotalCount > 0
+                                text: dictList.ftsIndexing ? qsTr("取消建立")
+                                                           : qsTr("建立全文索引")
+                                danger: dictList.ftsIndexing
+                                enabled: dictList.ftsIndexing || dictList.ftsTotalCount > 0
                                 anchors.right: parent.right
                                 anchors.rightMargin: Metrics.rowPaddingX
                                 anchors.verticalCenter: parent.verticalCenter
-                                onClicked: dictList.buildFullTextIndexes()
+                                onClicked: {
+                                    if (dictList.ftsIndexing)
+                                        dictList.cancelFullTextIndexing();
+                                    else
+                                        dictList.buildFullTextIndexes();
+                                }
                             }
                         }
 

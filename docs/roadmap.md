@@ -233,9 +233,12 @@
      `request.reject()` 并调用对应动作。全文结果页、变体提示、文章内交叉引用统一生效。
    - 顺带修正注册 scheme 规范化带来的 `entry://word/` 尾斜杠（LinkUtils 统一 trim）。
    - 测试钩子 `AQUA_CLICK_LINK` 改为一次性触发（否则每次页面加载都会连锁点击）。
-2. 全文索引无取消/暂停；关闭程序时可能残留 `*_FTS_x_temp` 目录（上游行为，重建时自清理）。
-3. 索引实际目录不受 `AQUA_SETTINGS` 隔离（由 gdcore 配置路径决定），测试会写入真实索引目录。
-4. 全文索引陈旧检测仅校验"索引完整性"（finish mark），词典文件更新后需手动删除索引目录才会重建。
+2. ~~全文索引无取消/暂停~~ ✅ 已加取消（设置页「取消建立」，取消后下次只补未完成的）
+3. ~~索引目录不受 `AQUA_SETTINGS` 隔离~~ ✅ 已改为 `<settings目录>/gdcore-index/`；
+   顺带修复索引 DB 落在目录外（缺尾部分隔符）的问题
+4. ~~陈旧检测仅校验完整性~~ ✅ 已加 mtime 比较：词典文件晚于索引目录时自动删旧重建
+5. 索引速度：见 [index-performance.md](index-performance.md)（4 本基准、并行 worker、
+   全库估算与优化建议）；新增 `AQUA_FTS_WORKERS`、`AQUA_FTS_CANCEL_MS` 钩子
 
 新钩子：`AQUA_FTS_BUILD`+`AQUA_FTS_WAIT`（建完即打印状态退出）、`AQUA_FTS_SEARCH=<q>`
 （打印分组结果与耗时）、`AQUA_DIAG` 输出增加 `FTS ready/total/indexing`、`AQUA_RESOLVE=<url>`

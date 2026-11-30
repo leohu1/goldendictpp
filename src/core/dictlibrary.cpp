@@ -899,11 +899,13 @@ void DictLibrary::buildFullTextIndexes()
     if (m_ftsIndexing)
         return;
 
+    m_ftsCancel.storeRelaxed(0);
     QVector<std::shared_ptr<DictSource>> todo;
     for (const auto &d : m_dicts) {
         if (!d.enabled || !d.valid || !d.source || !d.source->supportsFullText())
             continue;
-        if (d.source->hasFullTextIndex())
+        // Rebuild when the index is missing or older than the dictionary files.
+        if (d.source->hasFullTextIndex() && !d.source->fullTextIndexIsStale())
             continue;
         todo.append(d.source);
     }
@@ -920,35 +922,109 @@ void DictLibrary::buildFullTextIndexes()
     }
 
     const int total = todo.size();
-    QtConcurrent::run([this, todo, total] {
-        for (int i = 0; i < total; ++i) {
-            const auto &source = todo.at(i);
-            const int row = indexOfSource(source);
-            const QString name = (row >= 0) ? m_dicts.at(row).name : QString();
-            QMetaObject::invokeMethod(
-                this,
-                [this, i, total, name] {
-                    m_ftsProgressText =
-                        QStringLiteral("建立全文索引 %1/%2：%3").arg(i + 1).arg(total).arg(name);
-                    emit ftsStatusChanged();
-                },
-                Qt::QueuedConnection);
+    // Dictionaries are independent (own Xapian database each), so they can be
+    // indexed in parallel. Default is sequential; AQUA_FTS_WORKERS>1 trades memory
+    // for wall time on big libraries (each worker builds a duplicate dictionary).
+    int workers = 1;
+    if (qEnvironmentVariableIsSet("AQUA_FTS_WORKERS"))
+        workers = qEnvironmentVariableIntValue("AQUA_FTS_WORKERS");
+    workers = qBound(1, workers, qMax(1, QThread::idealThreadCount()));
+    if (workers > 1 && total > 1)
+        qDebug("AQUA-FTS using %d parallel workers", workers);
 
-            QString error;
-            source->buildFullTextIndex(&error);
-            if (!error.isEmpty())
-                qWarning("FTS indexing failed (%s): %s", qUtf8Printable(name),
-                         qUtf8Printable(error));
+    QElapsedTimer started;
+    started.start();
+    QtConcurrent::run([this, todo, total, workers, started] {
+        struct Result
+        {
+            qint64 elapsedMs = 0;
+            bool cancelled = false;
+        };
+        QVector<Result> results(total);
+        QAtomicInt nextIndex(0);
+        QAtomicInt finishedCount(0);
+
+        const auto worker = [this, &todo, &results, &nextIndex, &finishedCount, total] {
+            for (;;) {
+                const int i = nextIndex.fetchAndAddRelaxed(1);
+                if (i >= total)
+                    return;
+                if (m_ftsCancel.loadRelaxed() != 0) {
+                    results[i].cancelled = true;
+                    finishedCount.fetchAndAddRelaxed(1);
+                    return;
+                }
+                const auto &source = todo.at(i);
+                const int row = indexOfSource(source);
+                const QString name = (row >= 0) ? m_dicts.at(row).name : QString();
+                QMetaObject::invokeMethod(
+                    this,
+                    [this, i, total, name] {
+                        m_ftsProgressText = QStringLiteral("建立全文索引 %1/%2：%3")
+                                                .arg(i + 1)
+                                                .arg(total)
+                                                .arg(name);
+                        emit ftsStatusChanged();
+                    },
+                    Qt::QueuedConnection);
+
+                QElapsedTimer dictTimer;
+                dictTimer.start();
+                QString error;
+                source->buildFullTextIndex(&error, &m_ftsCancel);
+                results[i].elapsedMs = dictTimer.elapsed();
+                results[i].cancelled = error == QStringLiteral("已取消");
+                if (!error.isEmpty() && !results[i].cancelled)
+                    qWarning("FTS indexing failed (%s): %s", qUtf8Printable(name),
+                             qUtf8Printable(error));
+                finishedCount.fetchAndAddRelaxed(1);
+            }
+        };
+
+        if (workers <= 1) {
+            worker();
+        } else {
+            QThreadPool pool;
+            pool.setMaxThreadCount(workers);
+            QVector<QFuture<void>> tasks;
+            tasks.reserve(workers);
+            for (int i = 0; i < workers; ++i)
+                tasks.append(QtConcurrent::run(&pool, worker));
+            for (auto &task : tasks)
+                task.waitForFinished();
         }
+
+        int built = 0;
+        qint64 wallMs = started.elapsed();
+        for (const Result &r : results) {
+            if (r.elapsedMs > 0)
+                ++built;
+        }
+        qDebug("AQUA-FTS done: %d/%d dictionaries in %lld ms (workers=%d)", built, total,
+               (long long)wallMs, workers);
+        const bool cancelled = m_ftsCancel.loadRelaxed() != 0;
+        QString finalText;
+        if (cancelled)
+            finalText = QStringLiteral("全文索引已取消（已建 %1/%2）").arg(built).arg(total);
+        else
+            finalText = QStringLiteral("全文索引完成：%1 本，用时 %2 秒")
+                            .arg(built)
+                            .arg(wallMs / 1000.0, 0, 'f', 1);
         QMetaObject::invokeMethod(
             this,
-            [this] {
+            [this, finalText] {
                 m_ftsIndexing = false;
-                m_ftsProgressText = QStringLiteral("全文索引完成");
+                m_ftsProgressText = finalText;
                 emit ftsStatusChanged();
             },
             Qt::QueuedConnection);
     });
+}
+
+void DictLibrary::cancelFullTextIndexing()
+{
+    if (m_ftsIndexing)
+        m_ftsCancel.storeRelaxed(1);
 }
 
 QStringList DictLibrary::fullTextForDictionary(int row, const QString &query, int max) const

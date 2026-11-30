@@ -148,3 +148,18 @@ target_link_libraries(gdcore PUBLIC Qt6::Core Qt6::Gui Qt6::Network ZLIB::ZLIB)
    `add_library(gdcore STATIC <与 goldendict 相同源文件列表>)`，复用上游的 AUTOMOC/AUTOUIC/依赖，
    再让主项目 `add_subdirectory` 引入；或直接将上游作为 submodule 且用其 `goldendictlib` 目标。
 3. 已确认上游整包可构建（233/233），说明依赖与工具链问题已经全部解决，剩下的纯是 CMake 目标组织问题。
+
+## 14. 里程碑：gdcore 链路打通 ✅
+
+- 链接测试成功运行：`Mdx::makeDictionaries` 加载 F:\DICT 的 MDX（事物异名录，6266 词条），
+  构建 78 个 key block 树，返回 Dictionary::Class。
+- 跑通所需配置（已沉淀在 upstream CMakeLists 末尾的 `gdcore_link_test` 目标中）：
+  链 `gdcore`（66.5MB 静态库）+ Qt（Core/Gui/Widgets/Xml/Network/Concurrent/Svg/Multimedia）
+  + vcpkg `installed/x64-windows` include；运行期需 `installed/x64-windows/bin` 与
+  `goldendict` 目录在 PATH（DLL）。
+- 测试程序必须先构造 `QCoreApplication`（上游依赖 Qt 单例）。
+
+### 下一轮
+1. 写 `gdcore_source.h` 适配层（工厂批量接管文件夹 → Dictionary::Class → DictSource）。
+2. `formatregistry` 双轨灰度：gdcore 优先、自研回退，AQUA_DIAG 对拍 F:\DICT。
+3. 运行期 DLL 随 windeployqt 自动部署，无需手动 PATH。

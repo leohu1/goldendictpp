@@ -1,4 +1,5 @@
 // gdcore 链接/初始化冒烟测试：用上游工厂加载 F:\DICT 的一本 MDX 并打印词条数
+#include <QCoreApplication>
 #include <QDebug>
 #include <QString>
 #include "dict/mdx.hh"
@@ -7,6 +8,7 @@
 
 int main(int argc, char **argv)
 {
+    QCoreApplication app(argc, argv);
     const std::string file = (argc > 1) ? argv[1]
         : "F:/DICT/CHN/事物异名录(厉荃).mdx";
     InitStub init;

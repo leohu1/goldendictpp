@@ -111,3 +111,14 @@ target_link_libraries(gdcore PUBLIC Qt6::Core Qt6::Gui Qt6::Network ZLIB::ZLIB)
 - 上游不产出独立词典静态库——词典实现（49 个 `.obj`）直接链接进 exe；
   已用 `lib.exe` 从对象文件打包出 **`gdcore.lib`（2.0 MB）**，含 mdx/stardict/dsl/xdxf/dictd/bgl/aard/lsd 等实现。
 - 下轮：写 `gdcore_source.h` 适配 `DictSource`，链接 gdcore.lib + eb + vcpkg 依赖做最小取词测试。
+
+## 11. 适配层接口确认
+
+上游为**工厂模式**，而非单词典类：
+`Mdx::makeDictionaries(vector<string> fileNames, string indicesDir, Dictionary::Initializing&)`
+返回 `vector<sptr<Dictionary::Class>>`（stardict.cc 同款）。
+
+适配层 `gdcore_source.h` 因此：批量把某个文件夹的全部 .mdx 交给 makeDictionaries，
+拿到 `Dictionary::Class` 列表后逐个包装为我们的 `DictSource`：
+`findHeadwords`（含 WordMatchMode: Prefix/Suffix/MultiWord）→ 查词，
+`getArticle` → HTML。词典命名需读取上游 `Dictionary::Class` 的接口（dictionary.hh）确认。

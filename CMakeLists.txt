@@ -73,6 +73,28 @@ if(WIN32)
 endif()
 
 # =====================================================================
+# Dictionary-layer smoke test (no GUI): aqua_dict_test <dict> <word>...
+# =====================================================================
+option(GDPP_BUILD_TESTS "Build the dictionary-layer smoke test executable" ON)
+
+if(GDPP_BUILD_TESTS)
+    add_executable(aqua_dict_test
+        tests/dicts/dict_test.cpp
+        src/dict/formatregistry.cpp
+        src/dict/textutil.cpp
+        src/dict/stardict/stardict.cpp
+        src/dict/mdict/mdict.cpp
+        src/dict/dsl/dsl.cpp
+        src/dict/xdxf/xdxf.cpp
+        src/dict/dictd/dictd.cpp)
+    target_include_directories(aqua_dict_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(aqua_dict_test PRIVATE Qt6::Core)
+    if(WIN32)
+        target_compile_definitions(aqua_dict_test PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+    endif()
+endif()
+
+# =====================================================================
 # Optional: goldendict-ng engine (gdcore.lib)
 #   Build it first (docs/gdcore-plan.md):
 #     cmake --build build-upstream --target gdcore
@@ -80,7 +102,14 @@ endif()
 #   are then served by the upstream engine; the built-in parsers stay as
 #   fallback when gdcore fails to load a file.
 # =====================================================================
-option(GDPP_WITH_GDCCORE "Use goldendict-ng engine (../build-upstream/gdcore.lib)" OFF)
+# Default to the upstream engine whenever its library has been built: the
+# built-in MDict parser is still incomplete (wrong header/index parsing), so
+# without gdcore most real dictionaries return no hits.
+set(_gdcore_default OFF)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/build-upstream/gdcore.lib")
+    set(_gdcore_default ON)
+endif()
+option(GDPP_WITH_GDCCORE "Use goldendict-ng engine (../build-upstream/gdcore.lib)" ${_gdcore_default})
 
 if(GDPP_WITH_GDCCORE)
     set(GD_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/goldendict-ng")

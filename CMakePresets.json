@@ -13,19 +13,36 @@
     },
     {
       "name": "msvc-release",
-      "displayName": "MSVC Release（内置解析器）",
-      "description": "默认配置：内置 MDX/StarDict/DSL/XDXF/dictd 解析器，构建后自动部署 Qt 运行时",
+      "displayName": "MSVC Release（gdcore 引擎，推荐）",
+      "description": "默认配置：使用 goldendict-ng 引擎解析 MDX/MDD，构建后自动部署 Qt 运行时",
       "inherits": "base",
       "binaryDir": "${sourceDir}/build/msvc",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "GDPP_WITH_GDCCORE": "ON"
+      }
+    },
+    {
+      "name": "builtin-release",
+      "displayName": "MSVC Release（仅内置解析器）",
+      "description": "不使用 gdcore，仅内置解析器（当前 MDX 支持不完整，主要用于对照/测试）",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build/builtin",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "GDPP_WITH_GDCCORE": "OFF"
+      }
     },
     {
       "name": "msvc-debug",
-      "displayName": "MSVC Debug（内置解析器）",
+      "displayName": "MSVC Debug（gdcore 引擎）",
       "description": "断点调试用；Qt 与项目均使用调试配置，首次构建较慢",
       "inherits": "base",
       "binaryDir": "${sourceDir}/build/debug",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "GDPP_WITH_GDCCORE": "ON"
+      }
     },
     {
       "name": "gdcore-release",
@@ -42,6 +59,7 @@
   "buildPresets": [
     { "name": "msvc-release", "configurePreset": "msvc-release" },
     { "name": "msvc-debug", "configurePreset": "msvc-debug" },
+    { "name": "builtin-release", "configurePreset": "builtin-release" },
     { "name": "gdcore-release", "configurePreset": "gdcore-release" }
   ]
 }

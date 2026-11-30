@@ -71,3 +71,18 @@ target_link_libraries(gdcore PUBLIC Qt6::Core Qt6::Gui Qt6::Network ZLIB::ZLIB)
 - 上游 `dict/*` 与 `config.hh`/`global` 单例耦合较深，裁剪时需补桩（`initializing.hh` 等）。
 
 > 本轮取源：goldendict-ng@da2ad28（稀疏检出 src/）；third_party/ 已加入 .gitignore，可用同命令复原。
+
+## 8. 本轮实测进展（vcpkg-export 已就绪）
+
+- 下载并解压 `goldendict-ng-vcpkg-export`（162.9 MB）到 `third_party/_deps/`；工具链：
+  `third_party/_deps/vcpkg-export/goldendict-ng-vcpkg-export/scripts/buildsystems/vcpkg.cmake`
+- 预装库远超预期：**xapian / zim / opencc / hunspell / lzo2 / lzma / bz2 / marisa / iconv / zstd / zlib(z.lib)** ——
+  意味着 gdcore 路线可顺带解决 LZO 压缩 MDX、EPWING 之外的大部分格式。
+- 已建试验工程 `third_party/_deps/gdcore/CMakeLists.txt`（mdx+stardict+dsl+xdxf+dictd 子集）。
+- 首次配置失败点：源码清单不全——dict 层依赖 `ufile/dictzip/indexedzip/headwordscache/audiolink/ftshelpers/config/globalbroadcaster/langcoder/folding/text/utils/htmlescape/wildcard/filetype` 等 core 文件，
+  需将 `src/*.cc`（除 ui/、delegate、mainwindow、article_maker 相关 UI 文件外）整体纳入 gdcore。
+
+### 下一轮的具体动作
+1. 把 gdcore 源清单扩到"core 全集"（约 40 个 .cc），用 glob + 排除列表维护。
+2. 补 `config.hh` 依赖（配置单例）——可能需要最小桩实现。
+3. 目标：先让 gdcore 编译通过，再写 `gdcore_source.h` 适配 DictSource。

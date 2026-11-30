@@ -37,12 +37,18 @@ public:
     Q_INVOKABLE void showSettings();
     Q_INVOKABLE void showScanPopup(const QString &word = QString());
 
+    // Registers the system-wide hotkey (Ctrl+Alt+D). Returns false when another
+    // application already owns it.
+    bool registerGlobalHotkey();
+
     // Applies native window chrome that QML cannot reach: Win11 rounded corners
     // and a dark/light aware frame for frameless windows.
     Q_INVOKABLE void applyNativeChrome(QObject *window, bool dark);
 
 signals:
     void groupNameChanged();
+    // Emitted when the global hotkey fires; QML opens the scan popup with it.
+    void globalHotkeyTriggered(const QString &clipboardWord);
     void scanPopupEnabledChanged();
     void scanPopupAutoHideChanged();
     void settingsRequested();

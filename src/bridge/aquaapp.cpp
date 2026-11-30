@@ -1,4 +1,11 @@
 #include "aquaapp.h"
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <QAbstractNativeEventFilter>
+#include <QGuiApplication>
+#include <QClipboard>
+#endif
 #include "settingspath.h"
 
 #include <QClipboard>
@@ -8,6 +15,38 @@
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <dwmapi.h>
+#endif
+
+#ifdef Q_OS_WIN
+namespace {
+constexpr int kHotkeyId = 0xA0A0;
+
+// Windows delivers WM_HOTKEY to the thread message queue, not to a widget, so a
+// native event filter is the simplest hook for a system-wide shortcut.
+class HotkeyFilter : public QAbstractNativeEventFilter
+{
+public:
+    explicit HotkeyFilter(AquaApp *owner)
+        : m_owner(owner)
+    {
+    }
+
+    bool nativeEventFilter(const QByteArray &eventType, void *message, qintptr *) override
+    {
+        if (eventType != QByteArrayLiteral("windows_generic_MSG"))
+            return false;
+        auto *msg = static_cast<MSG *>(message);
+        if (msg->message != WM_HOTKEY || int(msg->wParam) != kHotkeyId)
+            return false;
+        const QString text = QGuiApplication::clipboard()->text().trimmed();
+        emit m_owner->globalHotkeyTriggered(text);
+        return true;
+    }
+
+private:
+    AquaApp *m_owner;
+};
+} // namespace
 #endif
 
 AquaApp::AquaApp(QObject *parent)
@@ -78,6 +117,21 @@ void AquaApp::setScanPopupAutoHide(bool value)
     m_scanPopupAutoHide = value;
     m_settings.setValue(QStringLiteral("scan/autoHide"), value);
     emit scanPopupAutoHideChanged();
+}
+
+bool AquaApp::registerGlobalHotkey()
+{
+#ifdef Q_OS_WIN
+    static HotkeyFilter *filter = nullptr;
+    if (!filter) {
+        filter = new HotkeyFilter(this);
+        qApp->installNativeEventFilter(filter);
+    }
+    if (RegisterHotKey(nullptr, kHotkeyId, MOD_CONTROL | MOD_ALT, 'Q'))
+        return true;
+    fprintf(stderr, "[aqua] global hotkey Ctrl+Alt+Q unavailable (already in use)\n");
+#endif
+    return false;
 }
 
 void AquaApp::showSettings()

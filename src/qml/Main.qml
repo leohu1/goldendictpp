@@ -57,6 +57,12 @@ ApplicationWindow {
         sequence: "Ctrl+K"
         onActivated: searchField.inputItem.forceActiveFocus()
     }
+    Connections {
+        target: aqua
+        function onGlobalHotkeyTriggered(word) {
+            scanPopup.openFor(word.length > 0 ? word : lookup.currentWord)
+        }
+    }
     Shortcut {
         sequence: "Alt+Left"
         onActivated: lookup.goBack()

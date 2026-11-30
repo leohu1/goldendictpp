@@ -208,6 +208,8 @@ int main(int argc, char *argv[])
     if (engine.rootObjects().isEmpty())
         return 2;
 
+    meta.registerGlobalHotkey();
+
 #ifdef GDPP_WITH_GDCCORE
     if (auto *profile = QQuickWebEngineProfile::defaultProfile())
         profile->installUrlSchemeHandler("bres", new BresSchemeHandler(profile));

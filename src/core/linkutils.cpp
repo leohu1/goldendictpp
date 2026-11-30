@@ -48,6 +48,28 @@ QVariantMap LinkUtils::resolve(const QString &url)
         const QString anchor = query.queryItemValue(QStringLiteral("gdanchor"), QUrl::FullyDecoded);
         if (!anchor.isEmpty())
             result.insert(QStringLiteral("anchor"), anchor);
+        // goldendict-ng wraps MDict cross links: gdlookup://localhost/entry://Word
+        static const QStringList nestedPrefixes = {QStringLiteral("entry://"),
+                                                   QStringLiteral("bword://"),
+                                                   QStringLiteral("mdict://"),
+                                                   QStringLiteral("gdlookup://")};
+        bool stripped = true;
+        while (stripped) {
+            stripped = false;
+            for (const QString &prefix : nestedPrefixes) {
+                if (path.startsWith(prefix, Qt::CaseInsensitive)) {
+                    path = path.mid(prefix.size());
+                    stripped = true;
+                }
+            }
+        }
+        path = QUrl::fromPercentEncoding(path.toUtf8());
+        int hash = path.indexOf(QLatin1Char('#'));
+        if (hash >= 0) {
+            if (!anchor.isEmpty())
+                result.insert(QStringLiteral("anchor"), path.mid(hash + 1));
+            path = path.left(hash);
+        }
         setWord(path);
         return result;
     }
@@ -69,6 +91,24 @@ QVariantMap LinkUtils::resolve(const QString &url)
             return result;
         }
         setWord(rest);
+        return result;
+    }
+    if (scheme == QLatin1String("d") || scheme == QLatin1String("x")
+        || scheme == QLatin1String("xi") || scheme == QLatin1String("v")) {
+        // Oxford/LEAD-style internal link: <scheme>:<headword>
+        QString word = raw.mid(raw.indexOf(QLatin1Char(':')) + 1);
+        const int hash = word.indexOf(QLatin1Char('#'));
+        if (hash >= 0) {
+            result.insert(QStringLiteral("anchor"), word.mid(hash + 1));
+            word = word.left(hash);
+        }
+        setWord(QUrl::fromPercentEncoding(word.toUtf8()));
+        return result;
+    }
+    if (scheme == QLatin1String("help") || scheme == QLatin1String("helpg")
+        || scheme == QLatin1String("helpp") || scheme == QLatin1String("addexample")
+        || scheme == QLatin1String("addid")) {
+        result.insert(QStringLiteral("action"), QStringLiteral("block"));
         return result;
     }
     if (scheme == QLatin1String("http") || scheme == QLatin1String("https")) {

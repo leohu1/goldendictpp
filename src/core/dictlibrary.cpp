@@ -757,6 +757,7 @@ QVariantMap DictLibrary::linkStats(const QString &word, int maxSamples)
     QHash<QString, int> schemes;
     QString firstAudio;
     QString firstWordLink;
+    QStringList mappingSamples;
     QStringList unknownSchemeSamples;
     QStringList ignoredSamples;
     int total = 0;
@@ -789,6 +790,10 @@ QVariantMap DictLibrary::linkStats(const QString &word, int maxSamples)
                     const QVariantMap linkWord = LinkUtils::resolve(url);
                     firstWordLink = linkWord.value(QStringLiteral("word")).toString();
                 }
+                if (mappingSamples.size() < maxSamples) {
+                    mappingSamples << QStringLiteral("%1 -> %2(%3)").arg(
+                        url, action, link.value(QStringLiteral("word")).toString());
+                }
                 if (action == QLatin1String("ignore") && unknownSchemeSamples.size() < maxSamples) {
                     if (sep > 0 && scheme != QLatin1String("mailto") && scheme != QLatin1String("javascript"))
                         unknownSchemeSamples << QStringLiteral("%1 | %2").arg(d.name, url);
@@ -811,6 +816,7 @@ QVariantMap DictLibrary::linkStats(const QString &word, int maxSamples)
     result.insert(QStringLiteral("firstAudio"), firstAudio);
     result.insert(QStringLiteral("firstWordLink"), firstWordLink);
     result.insert(QStringLiteral("unknown"), unknownSchemeSamples);
+    result.insert(QStringLiteral("mappings"), mappingSamples);
     result.insert(QStringLiteral("ignored"), ignoredSamples);
     return result;
 }

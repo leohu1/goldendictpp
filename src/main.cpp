@@ -205,6 +205,8 @@ int main(int argc, char *argv[])
             if (!url.isEmpty())
                 fprintf(stdout, "LINK play=%d\n", int(library.playArticleSound(url)));
         }
+        for (const QString &m : stats.value(QStringLiteral("mappings")).toStringList())
+            fprintf(stdout, "LINK map: %s\n", qUtf8Printable(m));
         fprintf(stdout, "LINK firstWordLink=%s\n",
                 qUtf8Printable(stats.value(QStringLiteral("firstWordLink")).toString()));
         fflush(stdout);

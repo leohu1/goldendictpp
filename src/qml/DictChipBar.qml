@@ -15,6 +15,7 @@ GlassBar {
     property int dragIndex: -1
     property int dropIndex: -1
     property real dropX: 0
+    property real dropY: 0
     // Height being dragged right now (not persisted until release, so the INI is
     // not rewritten on every mouse move).
     property int liveHeight: -1
@@ -86,9 +87,9 @@ GlassBar {
         id: dropMarker
         visible: bar.dragIndex >= 0 && bar.dropIndex >= 0
         x: bar.dropX - width / 2
-        y: 6
+        y: bar.dropY
         width: 3
-        height: bar.height - 12
+        height: 24
         radius: 1.5
         color: Theme.accent
     }
@@ -135,57 +136,90 @@ GlassBar {
                     chipName: chipHost.name
                     chipColorKey: chipHost.colorKey
                     chipOn: chipHost.enabled
-                    onClicked: dictList.toggle(chipHost.index)
+                    interactive: false
                 }
 
-                // Drag horizontally to reorder. The list is only changed on
-                // release; during the drag we just move an insertion marker,
-                // which avoids the "chips jumping on every pixel" flicker.
-                DragHandler {
-                    id: chipDrag
-                    target: null
-                    xAxis.enabled: true
-                    yAxis.enabled: false
-                    dragThreshold: 8
+                MouseArea {
+                    id: chipMouse
+                    anchors.fill: parent
+                    preventStealing: true
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    acceptedButtons: Qt.LeftButton
 
-                    function computeDrop() {
-                        const p = chipHost.mapToItem(chipsFlow, centroid.position.x, 0);
-                        let best = Number.MAX_VALUE;
-                        let idx = chipHost.index;
-                        let gapX = chipHost.x;
+                    property bool dragging: false
+                    property point pressScene
+
+                    // mapFromItem(item, …) produced a doubled x for this layout, so
+                    // convert manually: scene point minus the Flow's scene origin.
+                    function flowPoint(mx, my) {
+                        const ps = chipMouse.mapToItem(null, mx, my);
+                        const fs = chipsFlow.mapToItem(null, 0, 0);
+                        return Qt.point(ps.x - fs.x, ps.y - fs.y);
+                    }
+                    function targetUnder(mx, my) {
+                        const p = flowPoint(mx, my);
+                        let best = -1;
+                        let bestD = Number.MAX_VALUE;
+                        let pos = 0;
                         for (let i = 0; i < chipsFlow.children.length; ++i) {
                             const c = chipsFlow.children[i];
                             if (!c.visible)
                                 continue;
-                            const mid = c.x + c.width / 2;
-                            const d = Math.abs(p.x - mid);
-                            if (d < best) {
-                                best = d;
-                                idx = c.index;
-                                gapX = (p.x < mid) ? c.x : (c.x + c.width);
+                            const dx = p.x - (c.x + c.width / 2);
+                            const dy = p.y - (c.y + c.height / 2);
+                            const d = dx * dx + dy * dy;
+                            if (d < bestD) {
+                                bestD = d;
+                                best = pos;
                             }
+                            ++pos;
                         }
-                        bar.dropIndex = idx;
-                        bar.dropX = gapX;
+                        return best;
                     }
 
-                    onActiveChanged: {
-                        bar.chipDragging = active;
-                        if (active) {
+
+                    onPressed: function (mouse) {
+                        pressScene = chipMouse.mapToItem(null, mouse.x, mouse.y);
+                        dragging = false;
+                    }
+                    onPositionChanged: function (mouse) {
+                        if (!pressed)
+                            return;
+                        const p = chipMouse.mapToItem(null, mouse.x, mouse.y);
+                        if (!dragging && (Math.abs(p.x - pressScene.x) > 8
+                                          || Math.abs(p.y - pressScene.y) > 8)) {
+                            dragging = true;
                             bar.dragIndex = chipHost.index;
-                            bar.dropIndex = chipHost.index;
-                            bar.dropX = chipHost.x;
-                        } else {
-                            if (bar.dragIndex >= 0 && bar.dropIndex >= 0
-                                    && bar.dragIndex !== bar.dropIndex)
-                                dictList.moveDictionary(bar.dragIndex, bar.dropIndex);
-                            bar.dragIndex = -1;
                             bar.dropIndex = -1;
+                            bar.chipDragging = true;
+                        }
+                        if (dragging) {
+                            const idx = targetUnder(mouse.x, mouse.y);
+                            bar.dropIndex = idx;
+                            const p2 = flowPoint(mouse.x, mouse.y);
+                            bar.dropX = p2.x;
+                            bar.dropY = p2.y - 12;
                         }
                     }
-                    onCentroidChanged: {
-                        if (active)
-                            computeDrop();
+                    onReleased: function (mouse) {
+                        if (dragging) {
+                            const target = targetUnder(mouse.x, mouse.y);
+                            if (target >= 0 && target !== chipHost.index)
+                                dictList.moveDictionary(chipHost.index, target);
+                        } else {
+                            dictList.toggle(chipHost.index);
+                        }
+                        dragging = false;
+                        bar.dragIndex = -1;
+                        bar.dropIndex = -1;
+                        bar.chipDragging = false;
+                    }
+                    onCanceled: {
+                        dragging = false;
+                        bar.dragIndex = -1;
+                        bar.dropIndex = -1;
+                        bar.chipDragging = false;
                     }
                 }
             }

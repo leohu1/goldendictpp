@@ -7,6 +7,8 @@ Rectangle {
     property string chipName: ""
     property string chipColorKey: "accent"
     property bool chipOn: true
+    // When false the chip is a passive visual (the bar handles clicks/drags).
+    property bool interactive: true
 
     signal clicked()
 

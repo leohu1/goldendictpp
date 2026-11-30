@@ -162,6 +162,15 @@ signals:
 
 private:
     bool startPlayback(const QByteArray &data);
+    // Decode the clip with QAudioDecoder and push PCM straight into a QAudioSink
+    // (the same path that the "test sound" button proved audible). Falls back to
+    // QMediaPlayer when decoding fails.
+    bool playPcmViaSink(const QByteArray &data);
+    void stopPcmPlayback();
+    QString m_lastPlaybackReport;
+public:
+    Q_INVOKABLE QString lastPlaybackReport() const { return m_lastPlaybackReport; }
+private:
     QString m_audioError;
     int m_audioStatus = -1;
     QString m_audioDeviceId;

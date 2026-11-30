@@ -7,9 +7,13 @@
 #include <QSet>
 #include <QAudioOutput>
 #include <QBuffer>
+#include <QEventLoop>
+#include <QTimer>
 #include <QDirIterator>
 #include <QAudioDevice>
 #include <QAudioFormat>
+#include <QAudioBuffer>
+#include <QAudioDecoder>
 #include <QAudioSink>
 #ifdef Q_OS_WIN
 #include <objbase.h>
@@ -1024,6 +1028,12 @@ bool DictLibrary::startPlayback(const QByteArray &raw)
     const bool oggSpeex = raw.startsWith("OggS")
         && raw.contains(QByteArray("Speex   "));
 
+    // Preferred path: decode with QAudioDecoder and push PCM through QAudioSink —
+    // the same route the settings' test tone proved audible. QMediaPlayer moves
+    // its position without producing sound on this machine.
+    if (playPcmViaSink(raw))
+        return true;
+
     if (!m_player) {
         m_audioOutput = std::make_unique<QAudioOutput>();
         m_player = std::make_unique<QMediaPlayer>();
@@ -1552,4 +1562,112 @@ bool DictLibrary::ensureEndpointAudible()
 #else
     return false;
 #endif
+}
+
+bool DictLibrary::playPcmViaSink(const QByteArray &data)
+{
+    const bool debug = audioDebugEnabled();
+
+    QAudioDevice device = QMediaDevices::defaultAudioOutput();
+    if (!m_audioDeviceId.isEmpty()) {
+        for (const QAudioDevice &dev : QMediaDevices::audioOutputs()) {
+            if (QString::fromUtf8(dev.id()) == m_audioDeviceId) {
+                device = dev;
+                break;
+            }
+        }
+    }
+    if (device.isNull())
+        return false;
+
+    QBuffer input;
+    input.setData(data);
+    input.open(QIODevice::ReadOnly);
+
+    QAudioDecoder decoder;
+    decoder.setSourceDevice(&input);
+
+    QByteArray pcm;
+    QAudioFormat format;
+    bool failed = false;
+    QEventLoop loop;
+    QObject::connect(&decoder, &QAudioDecoder::bufferReady, &loop, [&]() {
+        const QAudioBuffer buffer = decoder.read();
+        if (!buffer.isValid())
+            return;
+        format = buffer.format();
+        const int bytes = buffer.byteCount();
+        if (bytes > 0)
+            pcm.append(reinterpret_cast<const char *>(buffer.constData<int>()), bytes);
+    });
+    QObject::connect(&decoder, &QAudioDecoder::finished, &loop, &QEventLoop::quit);
+    QObject::connect(&decoder, QOverload<QAudioDecoder::Error>::of(&QAudioDecoder::error),
+                     &loop, [&](QAudioDecoder::Error error) {
+                         failed = true;
+                         if (debug)
+                             fprintf(stderr, "[audio] decoder error=%d\n", int(error));
+                         loop.quit();
+                     });
+    QTimer::singleShot(3000, &loop, &QEventLoop::quit);
+    decoder.start();
+    loop.exec();
+    decoder.stop();
+
+    if (failed || pcm.isEmpty() || !format.isValid())
+        return false;
+
+    // Peak amplitude tells us whether the clip actually contains sound.
+    double peak = 0.0;
+    if (format.sampleFormat() == QAudioFormat::Float) {
+        const float *samples = reinterpret_cast<const float *>(pcm.constData());
+        const qsizetype count = pcm.size() / qsizetype(sizeof(float));
+        for (qsizetype i = 0; i < count; ++i)
+            peak = qMax(peak, double(qAbs(samples[i])));
+    } else if (format.sampleFormat() == QAudioFormat::Int16) {
+        const qint16 *samples = reinterpret_cast<const qint16 *>(pcm.constData());
+        const qsizetype count = pcm.size() / qsizetype(sizeof(qint16));
+        for (qsizetype i = 0; i < count; ++i)
+            peak = qMax(peak, qAbs(double(samples[i])) / 32768.0);
+    } else {
+        peak = -1.0; // unknown layout, cannot verify
+    }
+
+    QAudioSink sink(device, format);
+    QBuffer buffer;
+    buffer.setData(pcm);
+    buffer.open(QIODevice::ReadOnly);
+    sink.start(&buffer);
+
+    // Wait until the sink drained the buffer (or give up after 5 s).
+    QEventLoop playLoop;
+    QTimer::singleShot(5000, &playLoop, &QEventLoop::quit);
+    QTimer poll;
+    QObject::connect(&poll, &QTimer::timeout, &playLoop, [&]() {
+        if (sink.state() == QAudio::IdleState || sink.state() == QAudio::StoppedState)
+            playLoop.quit();
+    });
+    poll.start(40);
+    playLoop.exec();
+    poll.stop();
+
+    m_lastPlaybackReport = QStringLiteral("device=%1 decoder=%2Hz/%3ch/%4 pcm=%5B peak=%6 sinkState=%7 sinkErr=%8")
+                               .arg(device.description())
+                               .arg(format.sampleRate())
+                               .arg(format.channelCount())
+                               .arg(int(format.sampleFormat()))
+                               .arg(pcm.size())
+                               .arg(peak, 0, 'f', 2)
+                               .arg(int(sink.state()))
+                               .arg(int(sink.error()));
+    if (debug) {
+        fprintf(stderr, "[audio] pcm %s\n", qUtf8Printable(m_lastPlaybackReport));
+        fflush(stderr);
+    }
+    sink.stop();
+    return true;
+}
+
+void DictLibrary::stopPcmPlayback()
+{
+    // No persistent sink is kept; each clip drains its own buffer.
 }

@@ -273,6 +273,9 @@ ApplicationWindow {
                             AquaButton {
                                 text: dictList.ftsIndexing ? qsTr("建立中…") : qsTr("建立全文索引")
                                 enabled: !dictList.ftsIndexing && dictList.ftsTotalCount > 0
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
                                 onClicked: dictList.buildFullTextIndexes()
                             }
                         }

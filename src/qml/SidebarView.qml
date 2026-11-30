@@ -1,4 +1,5 @@
 import QtQuick
+import Aqua
 import QtQuick.Controls
 
 // Left navigation sidebar: pages, groups, footer stats.
@@ -27,7 +28,7 @@ Rectangle {
 
     Column {
         anchors.fill: parent
-        anchors.topMargin: sidebar.contentTopInset + 10
+        anchors.topMargin: sidebar.contentTopInset + Metrics.sidebarTopPadding
         spacing: 0
 
         Text {
@@ -123,7 +124,7 @@ Rectangle {
         AquaIcon {
             id: iconGlyph
             anchors.left: parent.left
-            anchors.leftMargin: 9
+            anchors.leftMargin: Metrics.navRowInsetX
             anchors.verticalCenter: parent.verticalCenter
             visible: row.icon.length > 0
             name: row.icon
@@ -134,7 +135,7 @@ Rectangle {
         Rectangle {
             id: dot
             anchors.left: parent.left
-            anchors.leftMargin: 12
+            anchors.leftMargin: Metrics.gapL
             anchors.verticalCenter: parent.verticalCenter
             visible: row.icon.length === 0
             width: 8
@@ -145,7 +146,7 @@ Rectangle {
 
         Text {
             anchors.left: row.icon.length > 0 ? iconGlyph.right : dot.right
-            anchors.leftMargin: 9
+            anchors.leftMargin: Metrics.navRowInsetX
             anchors.verticalCenter: parent.verticalCenter
             text: row.label
             font.pixelSize: 13
@@ -154,7 +155,7 @@ Rectangle {
 
         Text {
             anchors.right: parent.right
-            anchors.rightMargin: 10
+            anchors.rightMargin: Metrics.gapM + 2
             anchors.verticalCenter: parent.verticalCenter
             visible: row.count >= 0
             text: row.count >= 1000 ? (row.count / 1000).toFixed(1) + "k" : String(row.count)

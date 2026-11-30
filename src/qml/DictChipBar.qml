@@ -1,4 +1,5 @@
 import QtQuick
+import Aqua
 import QtQuick.Controls
 import QtQuick.Effects
 
@@ -100,7 +101,7 @@ GlassBar {
         anchors.left: parent.left
         anchors.leftMargin: 18
         anchors.top: parent.top
-        anchors.topMargin: 15
+        anchors.topMargin: Metrics.gapL
         text: qsTr("词典")
         font.pixelSize: 11
         font.weight: Font.DemiBold
@@ -115,8 +116,8 @@ GlassBar {
         anchors.right: metaRow.left
         anchors.rightMargin: 12
         anchors.top: parent.top
-        anchors.topMargin: 10
-        spacing: 5
+        anchors.topMargin: Metrics.gapM + 2
+        spacing: Metrics.gapXs
 
         Repeater {
             model: dictList

@@ -1,4 +1,5 @@
 import QtQuick
+import Aqua
 import QtQuick.Controls
 import QtQuick.Dialogs
 
@@ -131,7 +132,7 @@ ApplicationWindow {
 
         // ---- nav ----
         Rectangle {
-            width: 196
+            width: Metrics.navWidth
             height: parent.height
             color: Theme.sidebar
 
@@ -144,12 +145,12 @@ ApplicationWindow {
 
             Column {
                 anchors.fill: parent
-                anchors.topMargin: 16
-                spacing: 2
+                anchors.topMargin: Metrics.gapXl
+                spacing: Metrics.gapXs
 
                 Text {
-                    x: 16
-                    bottomPadding: 12
+                    x: Metrics.navPaddingX
+                    bottomPadding: Metrics.gapL
                     text: qsTr("设置")
                     font.pixelSize: 16
                     font.weight: Font.DemiBold
@@ -164,10 +165,10 @@ ApplicationWindow {
                         required property int index
                         required property var modelData
 
-                        x: 10
-                        width: parent.width - 20
-                        height: 32
-                        radius: 7
+                        x: Metrics.navRowInsetX
+                        width: parent.width - Metrics.navRowInsetX * 2
+                        height: Metrics.navRowHeight
+                        radius: Metrics.navRowRadius
                         color: win.current === modelData.key
                                ? Theme.accent
                                : (navMouse.containsMouse ? Theme.fillHover : "transparent")
@@ -175,8 +176,8 @@ ApplicationWindow {
                         Row {
                             anchors.verticalCenter: parent.verticalCenter
                             anchors.left: parent.left
-                            anchors.leftMargin: 10
-                            spacing: 9
+                            anchors.leftMargin: Metrics.navRowInsetX
+                            spacing: Metrics.gapM
 
                             AquaIcon {
                                 anchors.verticalCenter: parent.verticalCenter
@@ -204,8 +205,8 @@ ApplicationWindow {
                 }
 
                 Text {
-                    x: 16
-                    topPadding: 18
+                    x: Metrics.navPaddingX
+                    topPadding: Metrics.gapXl
                     text: qsTr("v%1 · Qt %2").arg(aqua.version).arg(aqua.qtVersion)
                     font.pixelSize: 11
                     color: Theme.label3
@@ -215,7 +216,7 @@ ApplicationWindow {
 
         // ---- content ----
         Item {
-            width: parent.width - 196
+            width: parent.width - Metrics.navWidth
             height: parent.height
 
             Flickable {
@@ -229,16 +230,16 @@ ApplicationWindow {
 
                 Column {
                     id: formColumn
-                    x: 28
-                    y: 22
-                    width: parent.width - 56
-                    spacing: 6
+                    x: Metrics.pageMarginX
+                    y: Metrics.pageMarginTop
+                    width: parent.width - Metrics.pageMarginX * 2
+                    spacing: Metrics.cardGap
 
                     // ================= appearance =================
                     Column {
                         visible: win.current === "appearance"
                         width: parent.width
-                        spacing: 6
+                        spacing: Metrics.cardGap
 
                         SettingsHeader { text: qsTr("外观") }
 
@@ -393,7 +394,7 @@ ApplicationWindow {
                     Column {
                         visible: win.current === "dicts"
                         width: parent.width
-                        spacing: 6
+                        spacing: Metrics.cardGap
 
                         SettingsHeader { text: qsTr("词典库") }
 
@@ -606,7 +607,7 @@ ApplicationWindow {
                     Column {
                         visible: win.current === "scan"
                         width: parent.width
-                        spacing: 6
+                        spacing: Metrics.cardGap
 
                         SettingsHeader { text: qsTr("取词") }
 
@@ -697,7 +698,7 @@ ApplicationWindow {
                     Column {
                         visible: win.current === "shortcuts"
                         width: parent.width
-                        spacing: 6
+                        spacing: Metrics.cardGap
 
                         SettingsHeader { text: qsTr("快捷键") }
 
@@ -713,7 +714,7 @@ ApplicationWindow {
                     Column {
                         visible: win.current === "about"
                         width: parent.width
-                        spacing: 6
+                        spacing: Metrics.cardGap
 
                         SettingsHeader { text: qsTr("关于") }
 
@@ -749,8 +750,8 @@ ApplicationWindow {
     // inline components
     // ------------------------------------------------------------------
     component SettingsHeader: Text {
-        topPadding: 18
-        bottomPadding: 6
+        topPadding: Metrics.gapXl
+        bottomPadding: Metrics.gapM
         font.pixelSize: 13
         font.weight: Font.DemiBold
         color: Theme.label3
@@ -763,8 +764,8 @@ ApplicationWindow {
         property string hint: ""
 
         width: parent ? parent.width : 400
-        height: Math.max(52, textColumn.implicitHeight + 26)
-        radius: 10
+        height: Math.max(Metrics.rowMinHeight, textColumn.implicitHeight + 26)
+        radius: Metrics.cardRadius
         color: Theme.surface1
         border.width: 1
         border.color: Theme.separator
@@ -772,10 +773,10 @@ ApplicationWindow {
         // Left text block: main title above, subtitle below, 3px apart.
         Column {
             id: textColumn
-            x: 14
+            x: Metrics.rowPaddingX
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width - 200
-            spacing: 3
+            spacing: Metrics.hintGap
 
             Text {
                 width: parent.width

@@ -1,4 +1,5 @@
 import QtQuick
+import Aqua
 import QtQuick.Controls
 import QtQuick.Window
 
@@ -240,7 +241,7 @@ ApplicationWindow {
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.top: parent.top
                     anchors.topMargin: root.toolbarH + root.crumbH + 8
-                    width: Math.min(760, parent.width - 72)
+                    width: Math.min(760, parent.width - Metrics.pageMarginX * 2)
                     height: 118
                     radius: 14
                     color: Theme.surface1
@@ -249,8 +250,8 @@ ApplicationWindow {
 
                     Column {
                         anchors.fill: parent
-                        anchors.margins: 12
-                        spacing: 6
+                        anchors.margins: Metrics.gapL
+                        spacing: Metrics.gapS
 
                         TextArea {
                             id: translateInput
@@ -451,13 +452,13 @@ ApplicationWindow {
                 ListView {
                     id: historyList
                     anchors.fill: parent
-                    anchors.leftMargin: 28
-                    anchors.rightMargin: 28
+                    anchors.leftMargin: Metrics.pageMarginX
+                    anchors.rightMargin: Metrics.pageMarginX
                     anchors.topMargin: root.toolbarH + root.crumbH + 40
                     anchors.bottomMargin: dictBar.height + 14
                     clip: true
                     model: history
-                    spacing: 6
+                    spacing: Metrics.listRowGap
                     visible: history.count > 0
 
                     delegate: Rectangle {
@@ -468,8 +469,8 @@ ApplicationWindow {
                         required property int hits
 
                         width: historyList.width - historyList.leftMargin - historyList.rightMargin
-                        height: 44
-                        radius: 10
+                        height: Metrics.listRowHeight
+                        radius: Metrics.listRowRadius
                         color: histMouse.containsMouse ? Theme.fill : Theme.surface1
                         border.width: 1
                         border.color: Theme.separator
@@ -585,13 +586,13 @@ ApplicationWindow {
                 ListView {
                     id: favList
                     anchors.fill: parent
-                    anchors.leftMargin: 28
-                    anchors.rightMargin: 28
+                    anchors.leftMargin: Metrics.pageMarginX
+                    anchors.rightMargin: Metrics.pageMarginX
                     anchors.topMargin: root.toolbarH + root.crumbH + 40
                     anchors.bottomMargin: dictBar.height + 14
                     clip: true
                     model: favorites
-                    spacing: 6
+                    spacing: Metrics.listRowGap
                     visible: favorites.count > 0
 
                     delegate: Rectangle {
@@ -599,8 +600,8 @@ ApplicationWindow {
                         required property string term
 
                         width: favList.width - favList.leftMargin - favList.rightMargin
-                        height: 44
-                        radius: 10
+                        height: Metrics.listRowHeight
+                        radius: Metrics.listRowRadius
                         color: favMouse.containsMouse ? Theme.fill : Theme.surface1
                         border.width: 1
                         border.color: Theme.separator

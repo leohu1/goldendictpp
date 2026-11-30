@@ -41,6 +41,8 @@ qt_add_executable(goldendictpp WIN32
     src/core/linkutils.h           src/core/linkutils.cpp
 )
 
+set_source_files_properties(src/qml/Metrics.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
 target_include_directories(goldendictpp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 qt_add_qml_module(goldendictpp
@@ -50,6 +52,7 @@ qt_add_qml_module(goldendictpp
     QML_FILES
         src/qml/Main.qml
         src/qml/ArticleWeb.qml
+        src/qml/Metrics.qml
         src/qml/AquaButton.qml
         src/qml/AquaIcon.qml
         src/qml/AquaIconButton.qml

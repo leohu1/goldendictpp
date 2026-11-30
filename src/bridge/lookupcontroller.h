@@ -46,6 +46,8 @@ public:
     bool canGoForward() const { return !m_forwardStack.isEmpty(); }
 
     Q_INVOKABLE void submit(const QString &word);
+    // Used by article/results links: always resolves in dictionary mode.
+    Q_INVOKABLE void submitWord(const QString &word);
     Q_INVOKABLE void goBack();
     Q_INVOKABLE void goForward();
     Q_INVOKABLE void rerender();
@@ -63,6 +65,7 @@ signals:
 
 private:
     void navigateTo(const QString &word);
+    void buildFullTextPage();
     void rebuildSuggestions();
     void buildPage();
 

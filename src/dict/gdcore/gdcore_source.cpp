@@ -15,6 +15,10 @@
 #include "config.hh"
 #include "dict/dictionary.hh"
 #include "dict/bgl.hh"
+#include "btreeidx.hh"
+#include "fulltextsearch.hh"
+#include "ftshelpers.hh"
+#include "metadata.hh"
 #include "dict/dictdfiles.hh"
 #include "dict/epwing.hh"
 #include "dict/dsl.hh"
@@ -87,13 +91,15 @@ void waitFor(Dictionary::Request *request)
 class GdcoreSource : public DictSource
 {
 public:
-    explicit GdcoreSource(sptr<Dictionary::Class> dict)
+    GdcoreSource(sptr<Dictionary::Class> dict, std::string indicesDir)
         : m_dict(std::move(dict))
+        , m_indicesDir(std::move(indicesDir))
     {
         if (m_dict) {
             const QString id = QString::fromStdString(m_dict->getId());
             if (!id.isEmpty())
                 registry().insert(id, m_dict);
+            enableFtsAndRefreshFlag();
         }
     }
 
@@ -157,6 +163,72 @@ public:
         return out;
     }
 
+    // ---- full text search (Xapian index maintained by upstream) ----
+    bool supportsFullText() const override
+    {
+        return dynamic_cast<BtreeIndexing::BtreeDictionary *>(m_dict.get()) != nullptr;
+    }
+
+    bool hasFullTextIndex() const override { return m_dict && m_dict->haveFTSIndex(); }
+
+    bool buildFullTextIndex(QString *error) override
+    {
+        auto *bt = dynamic_cast<BtreeIndexing::BtreeDictionary *>(m_dict.get());
+        if (!bt) {
+            if (error)
+                *error = QStringLiteral("该词典不支持全文检索");
+            return false;
+        }
+        if (m_dict->haveFTSIndex() && !FtsHelpers::ftsIndexIsOldOrBad(bt))
+            return true;
+        try {
+            // Persist the "full-index enabled" flag first: makeFTSIndex() bails
+            // out with "User abort" when canFTS() is false.
+            Metadata::saveFullIndex(bt->getContainingFolder().toStdString(),
+                                    bt->getMetadataFileStem(), true);
+            m_dict->setFtsEnabled(true);
+            // Virtual call: the format implementation builds on a duplicate
+            // instance and flips the "have FTS index" flag itself.
+            QAtomicInt cancel;
+            m_dict->makeFTSIndex(cancel);
+            return m_dict->haveFTSIndex();
+        } catch (const std::exception &e) {
+            if (error)
+                *error = QString::fromUtf8(e.what());
+            return false;
+        }
+    }
+
+    QStringList fullText(const QString &query, int maxResults) const override
+    {
+        if (!m_dict || !m_dict->haveFTSIndex())
+            return {};
+        auto req = m_dict->getSearchResults(query, 0, false, false);
+        if (!req)
+            return {};
+        waitFor(req.get());
+        QStringList out;
+        if (req->dataSize() < qint64(sizeof(QList<FTS::FtsHeadword> *)))
+            return out;
+        QList<FTS::FtsHeadword> *headwords = nullptr;
+        try {
+            req->getDataSlice(0, sizeof(headwords), &headwords);
+            if (!headwords)
+                return out;
+            QList<FTS::FtsHeadword> copy;
+            copy.swap(*headwords);
+            delete headwords;
+            for (const auto &h : copy) {
+                out << h.headword;
+                if (maxResults > 0 && out.size() >= maxResults)
+                    break;
+            }
+        } catch (const std::exception &e) {
+            fprintf(stderr, "[gdcore] fulltext error: %s\n", e.what());
+        }
+        return out;
+    }
+
     QByteArray resource(const QString &name) const override
     {
         if (!m_dict)
@@ -173,6 +245,74 @@ public:
 
 private:
     sptr<Dictionary::Class> m_dict;
+    std::string m_indicesDir;
+
+    // can_FTS is only set from outside (upstream MainWindow does it); without it
+    // makeFTSIndex() aborts with "User abort" and no dictionary ever reports an
+    // index. Feed in permissive FTS parameters, then refresh the ready flag.
+    void enableFtsAndRefreshFlag()
+    {
+        Config::FullTextSearch fts;
+        fts.enabled = true;
+        fts.maxDictionarySize = 0;
+        fts.disabledTypes.clear();
+        try {
+            m_dict->setFTSParameters(fts);
+        } catch (const std::exception &e) {
+            fprintf(stderr, "[gdcore] setFTSParameters failed: %s\n", e.what());
+        }
+        refreshFtsFlag();
+    }
+
+    // Upstream only sets the "has full-text index" flag inside makeFTSIndex().
+    // On a fresh process that flag starts false, so a dictionary whose index is
+    // already on disk would look unindexed (and would be rebuilt on every
+    // search). Re-run the cheap freshness check and let makeFTSIndex() ref() the
+    // flag without doing any work.
+    void refreshFtsFlag()
+    {
+        auto *bt = dynamic_cast<BtreeIndexing::BtreeDictionary *>(m_dict.get());
+        if (!bt || m_dict->haveFTSIndex() || !m_dict->canFTS())
+            return;
+        const QString ftsPath = QString::fromStdString(bt->ftsIndexName());
+        if (!QFileInfo(ftsPath).exists())
+            return;
+        try {
+            if (Dictionary::needToRebuildIndex(m_dict->getDictionaryFilenames(), bt->ftsIndexName())
+                || FtsHelpers::ftsIndexIsOldOrBad(bt))
+                return; // stale: leave it to the explicit "build index" action
+            QAtomicInt cancel;
+            m_dict->makeFTSIndex(cancel);
+        } catch (const std::exception &e) {
+            fprintf(stderr, "[gdcore] fts flag refresh failed: %s\n", e.what());
+        }
+    }
+
+    // Building the Xapian index does not flip the "have FTS index" flag; that is
+    // only set when the dictionary is opened. Re-open after indexing.
+    void reopen()
+    {
+        const auto files = m_dict->getDictionaryFilenames();
+        fprintf(stderr, "[gdcore] reopen files=%zu first=%s\n", files.size(),
+                files.empty() ? "" : files.front().c_str());
+        if (files.empty())
+            return;
+        try {
+            auto fresh = makeGdcoreSources({files.front()}, m_indicesDir);
+            fprintf(stderr, "[gdcore] reopen fresh=%zu\n", fresh.size());
+            if (fresh.empty())
+                return;
+            auto *other = dynamic_cast<GdcoreSource *>(fresh.front().get());
+            if (!other || !other->m_dict)
+                return;
+            m_dict = other->m_dict;
+            const QString id = QString::fromStdString(m_dict->getId());
+            if (!id.isEmpty())
+                registry().insert(id, m_dict);
+        } catch (const std::exception &e) {
+            fprintf(stderr, "[gdcore] reopen failed: %s\n", e.what());
+        }
+    }
 };
 
 } // namespace
@@ -207,9 +347,9 @@ std::vector<std::shared_ptr<DictSource>> makeGdcoreSources(const std::vector<std
             sdict.push_back(f);
     }
 
-    auto collect = [&sources](auto dicts) {
+    auto collect = [&sources, &indicesDir](auto dicts) {
         for (auto &d : dicts)
-            sources.push_back(std::make_shared<GdcoreSource>(d));
+            sources.push_back(std::make_shared<GdcoreSource>(d, indicesDir));
     };
 
     if (!mdx.empty())

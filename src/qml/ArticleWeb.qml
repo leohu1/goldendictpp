@@ -53,7 +53,7 @@ WebEngineView {
             const raw = url.substring(url.indexOf("://") + 3);
             const word = decodeURIComponent(raw.split("#")[0]).trim();
             if (word.length > 0)
-                lookup.submit(word);
+                lookup.submitWord(word);
             return;
         }
         if (url.startsWith("sound://") || url.startsWith("bres://")) {

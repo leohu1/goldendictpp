@@ -5,6 +5,8 @@
 #include <QDir>
 #include <QHash>
 #include <QDirIterator>
+#include <QtConcurrent>
+#include <QFutureWatcher>
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QStandardPaths>
@@ -489,4 +491,122 @@ QStringList DictLibrary::suggestions(const QString &prefix, int max) const
         }
     }
     return out;
+}
+
+// =====================================================================
+// Full-text search (Xapian index maintained by the gdcore engine)
+// =====================================================================
+
+int DictLibrary::indexOfSource(const std::shared_ptr<DictSource> &source) const
+{
+    for (int i = 0; i < m_dicts.size(); ++i)
+        if (m_dicts.at(i).source == source)
+            return i;
+    return -1;
+}
+
+int DictLibrary::ftsTotalCount() const
+{
+    int n = 0;
+    for (const auto &d : m_dicts)
+        if (d.enabled && d.valid && d.source && d.source->supportsFullText())
+            ++n;
+    return n;
+}
+
+int DictLibrary::ftsReadyCount() const
+{
+    int n = 0;
+    for (const auto &d : m_dicts)
+        if (d.enabled && d.valid && d.source && d.source->hasFullTextIndex())
+            ++n;
+    return n;
+}
+
+void DictLibrary::buildFullTextIndexes()
+{
+    if (m_ftsIndexing)
+        return;
+
+    QVector<std::shared_ptr<DictSource>> todo;
+    for (const auto &d : m_dicts) {
+        if (!d.enabled || !d.valid || !d.source || !d.source->supportsFullText())
+            continue;
+        if (d.source->hasFullTextIndex())
+            continue;
+        todo.append(d.source);
+    }
+
+    qDebug("AQUA-FTS todo=%lld total=%d", (long long)todo.size(), ftsTotalCount());
+    m_ftsIndexing = true;
+    m_ftsProgressText = todo.isEmpty() ? QStringLiteral("全文索引已是最新")
+                                       : QStringLiteral("准备建立全文索引…");
+    emit ftsStatusChanged();
+    if (todo.isEmpty()) {
+        m_ftsIndexing = false;
+        emit ftsStatusChanged();
+        return;
+    }
+
+    const int total = todo.size();
+    QtConcurrent::run([this, todo, total] {
+        for (int i = 0; i < total; ++i) {
+            const auto &source = todo.at(i);
+            const int row = indexOfSource(source);
+            const QString name = (row >= 0) ? m_dicts.at(row).name : QString();
+            QMetaObject::invokeMethod(
+                this,
+                [this, i, total, name] {
+                    m_ftsProgressText =
+                        QStringLiteral("建立全文索引 %1/%2：%3").arg(i + 1).arg(total).arg(name);
+                    emit ftsStatusChanged();
+                },
+                Qt::QueuedConnection);
+
+            QString error;
+            source->buildFullTextIndex(&error);
+            if (!error.isEmpty())
+                qWarning("FTS indexing failed (%s): %s", qUtf8Printable(name),
+                         qUtf8Printable(error));
+        }
+        QMetaObject::invokeMethod(
+            this,
+            [this] {
+                m_ftsIndexing = false;
+                m_ftsProgressText = QStringLiteral("全文索引完成");
+                emit ftsStatusChanged();
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+QStringList DictLibrary::fullTextForDictionary(int row, const QString &query, int max) const
+{
+    if (row < 0 || row >= m_dicts.size())
+        return {};
+    const auto &d = m_dicts.at(row);
+    if (!d.source || !d.source->hasFullTextIndex())
+        return {};
+    return d.source->fullText(query, max);
+}
+
+QVariantList DictLibrary::fullTextSearch(const QString &query, int maxPerDict)
+{
+    QVariantList grouped;
+    const QString q = query.trimmed();
+    if (q.isEmpty())
+        return grouped;
+    for (const auto &d : m_dicts) {
+        if (!d.enabled || !d.valid || !d.source || !d.source->hasFullTextIndex())
+            continue;
+        const QStringList words = d.source->fullText(q, maxPerDict);
+        if (words.isEmpty())
+            continue;
+        QVariantMap entry;
+        entry.insert(QStringLiteral("dict"), d.name);
+        entry.insert(QStringLiteral("colorKey"), d.colorKey);
+        entry.insert(QStringLiteral("words"), words);
+        grouped.append(entry);
+    }
+    return grouped;
 }

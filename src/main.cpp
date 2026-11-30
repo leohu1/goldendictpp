@@ -219,6 +219,20 @@ int main(int argc, char *argv[])
         profile->installUrlSchemeHandler("bres", new BresSchemeHandler(profile));
 #endif
 
+    // AQUA_MODE=0|1|2 : start in 词库/全文/翻译 mode (smoke tests).
+    if (qEnvironmentVariableIsSet("AQUA_MODE"))
+        lookup.setMode(qEnvironmentVariable("AQUA_MODE").toInt());
+    // Re-run the current search once background FTS indexing finishes, so the
+    // 全文 tab fills in without the user pressing Enter again.
+    QObject::connect(&library, &DictLibrary::ftsStatusChanged, &lookup, [&lookup, &library] {
+        if (!library.ftsIndexing() && lookup.mode() == 1 && !lookup.currentWord().isEmpty())
+            lookup.submit(lookup.currentWord());
+    });
+
+    // AQUA_FTS_BUILD=1 : kick off full-text index building at startup.
+    if (qEnvironmentVariableIsSet("AQUA_FTS_BUILD"))
+        library.buildFullTextIndexes();
+
     // AQUA_WORDS="a,b" + AQUA_NAV=back|forward : exercise the history stack in
     // headless runs (submit both words, then navigate).
     if (qEnvironmentVariableIsSet("AQUA_WORDS")) {

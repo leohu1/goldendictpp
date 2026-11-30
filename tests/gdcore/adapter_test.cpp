@@ -30,6 +30,34 @@ int main(int argc, char **argv)
         }
         const auto sugg = s->suggestions(QString::fromUtf8("天"), 3);
         printf("    suggestions(天): %lld\n", (long long)sugg.size());
+
+        // 全文检索（需要 .fts 索引；首次会现场建立）
+        if (s->supportsFullText()) {
+            printf("    fts: hasIndex=%d\n", int(s->hasFullTextIndex()));
+            if (qEnvironmentVariableIsSet("AQUA_FTS")) {
+                QElapsedTimer t;
+                t.start();
+                QString err;
+                const bool ok = s->buildFullTextIndex(&err);
+                printf("    fts build: ok=%d in %.1f s%s%s\n", int(ok),
+                       double(t.nsecsElapsed()) / 1e9, err.isEmpty() ? "" : " err=",
+                       err.toUtf8().constData());
+            }
+            if (s->hasFullTextIndex()) {
+                for (const char *q : {"天", "苹果"}) {
+                    QElapsedTimer t;
+                    t.start();
+                    const QStringList hits = s->fullText(QString::fromUtf8(q), 10);
+                    printf("    fts(%s): %lld hits in %.0f ms", q, (long long)hits.size(),
+                           double(t.nsecsElapsed()) / 1e6);
+                    if (!hits.isEmpty())
+                        printf("  first=%s", hits.first().toUtf8().constData());
+                    printf("\n");
+                }
+            }
+        } else {
+            printf("    fts: unsupported\n");
+        }
     }
     return sources.empty() ? 2 : 0;
 }

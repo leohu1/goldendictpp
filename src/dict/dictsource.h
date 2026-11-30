@@ -25,6 +25,19 @@ public:
     // Headword prefix suggestions for the search field.
     virtual QStringList suggestions(const QString &prefix, int max) const = 0;
 
+    // Full-text search support (Xapian index inside the dictionary engine).
+    virtual bool supportsFullText() const { return false; }
+    virtual bool hasFullTextIndex() const { return false; }
+    // Blocking; long for big dictionaries. Returns false and fills `error` on failure.
+    virtual bool buildFullTextIndex(QString *error) { Q_UNUSED(error); return false; }
+    // Returns matching headwords (empty when no index / no matches).
+    virtual QStringList fullText(const QString &query, int maxResults) const
+    {
+        Q_UNUSED(query);
+        Q_UNUSED(maxResults);
+        return {};
+    }
+
     // Optional: stable per-dictionary id used by custom URL schemes
     // (e.g. bres://<id>/style.css). Empty when not applicable.
     virtual QString key() const { return {}; }

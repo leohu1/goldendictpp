@@ -260,6 +260,23 @@ ApplicationWindow {
                             }
                         }
 
+                        // ---- full-text index ----
+                        SettingsRow {
+                            label: qsTr("全文索引 %1/%2 本词典")
+                                       .arg(dictList.ftsReadyCount).arg(dictList.ftsTotalCount)
+                            hint: dictList.ftsIndexing
+                                  ? dictList.ftsProgressText
+                                  : (dictList.ftsReadyCount >= dictList.ftsTotalCount && dictList.ftsTotalCount > 0)
+                                    ? qsTr("已就绪，可在搜索框切到「全文」跨词典检索")
+                                    : qsTr("首次建立较慢（按词典规模从几秒到几分钟），索引会持久保存")
+
+                            AquaButton {
+                                text: dictList.ftsIndexing ? qsTr("建立中…") : qsTr("建立全文索引")
+                                enabled: !dictList.ftsIndexing && dictList.ftsTotalCount > 0
+                                onClicked: dictList.buildFullTextIndexes()
+                            }
+                        }
+
                         // ---- folders ----
                         Repeater {
                             model: dictList.folders

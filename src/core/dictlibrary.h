@@ -28,6 +28,10 @@ class DictLibrary : public QAbstractListModel
     Q_PROPERTY(QString lastScanText READ lastScanText NOTIFY countChanged)
     // Incremented on every model-visible change; lets QML rebuild derived lists.
     Q_PROPERTY(int revision READ revision NOTIFY countChanged)
+    Q_PROPERTY(int ftsReadyCount READ ftsReadyCount NOTIFY ftsStatusChanged)
+    Q_PROPERTY(int ftsTotalCount READ ftsTotalCount NOTIFY ftsStatusChanged)
+    Q_PROPERTY(bool ftsIndexing READ ftsIndexing NOTIFY ftsStatusChanged)
+    Q_PROPERTY(QString ftsProgressText READ ftsProgressText NOTIFY ftsStatusChanged)
 
 public:
     enum Roles {
@@ -69,6 +73,17 @@ public:
     Q_INVOKABLE void openDictionaryFolder(int row);
     Q_INVOKABLE void reloadDictionary(int row);
     Q_INVOKABLE int dictionaryCountInFolder(const QString &folder) const;
+
+    // Full-text search: build Xapian indexes in the background, then query them.
+    int ftsReadyCount() const;
+    int ftsTotalCount() const;
+    bool ftsIndexing() const { return m_ftsIndexing; }
+    QString ftsProgressText() const { return m_ftsProgressText; }
+    Q_INVOKABLE void buildFullTextIndexes();
+    // Returns [{ dict: QString, word: QString }] across all indexed dictionaries.
+    Q_INVOKABLE QVariantList fullTextSearch(const QString &query, int maxPerDict = 100);
+    // Headwords of one dictionary (used by the results page grouping).
+    Q_INVOKABLE QStringList fullTextForDictionary(int row, const QString &query, int max = 100) const;
     Q_INVOKABLE QString dictionaryPathInFolder(const QString &folder) const;
     Q_INVOKABLE QVariantList items(const QString &filter) const;
     Q_INVOKABLE QString defaultFolder() const;
@@ -81,9 +96,12 @@ public:
     bool hasDicts() const { return !m_dicts.isEmpty(); }
 
 signals:
+    void ftsStatusChanged();
     void countChanged();
 
 private:
+    bool m_ftsIndexing = false;
+    QString m_ftsProgressText;
     struct DictHandle
     {
         QString ifoPath;
@@ -97,6 +115,7 @@ private:
     };
 
     bool loadHandle(DictHandle &handle, QStringList *errors);
+    int indexOfSource(const std::shared_ptr<DictSource> &source) const;
     void persist();
     void bumpRevision();
 

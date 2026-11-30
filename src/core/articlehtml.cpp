@@ -41,6 +41,10 @@ html,body{margin:0;padding:0;background:transparent;}
 body{font-family:"Segoe UI","SF Pro Text","PingFang SC","Microsoft YaHei UI",sans-serif;
      color:var(--label);-webkit-font-smoothing:antialiased;}
 .page{padding:@TOP@px 28px @BOTTOM@px 28px;max-width:820px;margin:0 auto;}
+.fts-list{display:flex;flex-wrap:wrap;gap:6px;padding:2px 0 6px;}
+.fts-word{display:inline-block;padding:3px 10px;border-radius:8px;background:var(--fill);
+          color:var(--label);font-size:13px;line-height:1.5;text-decoration:none;}
+.fts-word:hover{background:var(--fill-strong);color:var(--accent);}
 .card{background:var(--surface);border:1px solid var(--sep);border-radius:12px;
       margin-bottom:16px;overflow:hidden;}
 .head{display:flex;align-items:center;gap:9px;padding:9px 14px;border-bottom:1px solid var(--sep);

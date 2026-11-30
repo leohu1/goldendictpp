@@ -2,6 +2,7 @@
 
 #include <QDebug>
 #include <QElapsedTimer>
+#include <QUrl>
 
 #include "aquatheme.h"
 #include "core/articlehtml.h"
@@ -77,11 +78,17 @@ void LookupController::submit(const QString &word)
     }
     if (m_currentWord == trimmed) {
         // Re-run anyway: dictionaries may have been toggled.
-        buildPage();
+        if (m_mode == 1)
+            buildFullTextPage();
+        else
+            buildPage();
     } else {
         m_currentWord = trimmed;
         emit currentWordChanged();
-        buildPage();
+        if (m_mode == 1)
+            buildFullTextPage();
+        else
+            buildPage();
     }
     m_suggestions.clear();
     emit suggestionsChanged();
@@ -164,6 +171,59 @@ void LookupController::buildPage()
                              "「文档\\AquaDicts」后点重新扫描。");
     } else {
         hint = QStringLiteral("已启用的词典中没有命中该词条；试试其他拼写，或检查词典是否已启用。");
+    }
+    m_html = ArticleHtml::buildPage(m_currentWord, sections, dark, hint, m_topInset, m_bottomInset);
+    emit pageHtmlChanged();
+}
+
+void LookupController::submitWord(const QString &word)
+{
+    const QString trimmed = word.trimmed();
+    if (trimmed.isEmpty())
+        return;
+    if (m_mode != 0)
+        setMode(0);
+    submit(trimmed);
+}
+
+void LookupController::buildFullTextPage()
+{
+    m_sectionNames.clear();
+    QVector<ArticleSection> sections;
+    QVariantList groups;
+    if (!m_currentWord.isEmpty() && m_library)
+        groups = m_library->fullTextSearch(m_currentWord, 100);
+
+    for (const QVariant &item : groups) {
+        const QVariantMap group = item.toMap();
+        const QStringList words = group.value(QStringLiteral("words")).toStringList();
+        ArticleSection section;
+        section.dictName = group.value(QStringLiteral("dict")).toString();
+        section.colorKey = group.value(QStringLiteral("colorKey")).toString();
+        section.tag = QStringLiteral("%1 条").arg(words.size());
+        QString html = QStringLiteral("<div class=\"fts-list\">");
+        for (const QString &word : words) {
+            const QString href = QStringLiteral("entry://%1")
+                                     .arg(QString::fromLatin1(QUrl::toPercentEncoding(word)));
+            html += QStringLiteral("<a class=\"fts-word\" href=\"%1\">%2</a>")
+                        .arg(href.toHtmlEscaped(), word.toHtmlEscaped());
+        }
+        html += QStringLiteral("</div>");
+        section.html = html;
+        sections.append(section);
+        m_sectionNames.append(section.dictName);
+    }
+
+    const bool dark = m_theme ? m_theme->dark() : false;
+    QString hint;
+    if (m_currentWord.isEmpty()) {
+        hint = QStringLiteral("输入要全文检索的词，按 Enter 搜索。");
+    } else if (m_library && m_library->ftsReadyCount() == 0) {
+        hint = QStringLiteral("尚未建立全文索引。打开 设置 → 词典库 → 全文索引，"
+                              "点「建立全文索引」后即可跨词典全文检索。");
+    } else {
+        hint = QStringLiteral("已建立索引的词典中没有命中；试试其他关键词，"
+                              "或为更多词典建立全文索引。");
     }
     m_html = ArticleHtml::buildPage(m_currentWord, sections, dark, hint, m_topInset, m_bottomInset);
     emit pageHtmlChanged();

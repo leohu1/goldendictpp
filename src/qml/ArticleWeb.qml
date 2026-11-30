@@ -39,12 +39,37 @@ WebEngineView {
         }
     }
 
-    // External links leave the app; in-document anchors stay inside.
+    // External links leave the app; entry:// links look the word up again;
+    // in-document anchors (#...) stay inside.
     onNavigationRequested: function (request) {
         const url = request.url.toString();
         if (url.startsWith("http://") || url.startsWith("https://")) {
             request.action = WebEngineView.IgnoreRequest;
             Qt.openUrlExternally(request.url);
+            return;
+        }
+        if (url.startsWith("entry://") || url.startsWith("mdict://")) {
+            request.action = WebEngineView.IgnoreRequest;
+            const raw = url.substring(url.indexOf("://") + 3);
+            const word = decodeURIComponent(raw.split("#")[0]).trim();
+            if (word.length > 0)
+                lookup.submit(word);
+            return;
+        }
+        if (url.startsWith("sound://") || url.startsWith("bres://")) {
+            request.action = WebEngineView.IgnoreRequest;
+            return;
+        }
+        // Relative links in MDict bodies resolve against our file:/// base URL;
+        // treat them as headword lookups unless they point at a resource file.
+        if (url.startsWith("file:///")) {
+            let target = decodeURIComponent(url.substring(8)).split("#")[0];
+            const isResource = /\.(png|jpe?g|gif|webp|svg|css|js|woff2?|ttf|mp3|wav|ogg)$/i.test(target);
+            if (target.length > 0 && !isResource) {
+                request.action = WebEngineView.IgnoreRequest;
+                lookup.submit(target);
+                return;
+            }
         }
     }
 

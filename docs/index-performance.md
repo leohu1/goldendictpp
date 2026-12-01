@@ -1,5 +1,7 @@
 # 全文索引速度分析
 
+> 文档导航：[索引](README.md) · [路线图](roadmap.md) · [构建](build.md) · [使用](usage.md) · [测试](testing.md) · [决策](decisions.md) · [发布](release.md)
+
 > 测试日期：2026-11-30 · 构建：Release（/O2）· 平台：Windows x64
 > CPU：Intel Core Ultra 9 275HX（24 核 / 24 线程）
 > 引擎：goldendict-ng gdcore（Xapian），Release 静态库

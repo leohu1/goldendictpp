@@ -1,5 +1,7 @@
 # 全面检查与更新计划（第十七次复核）
 
+> 文档导航：[索引](README.md) · [路线图](roadmap.md) · [构建](build.md) · [使用](usage.md) · [测试](testing.md) · [决策](decisions.md) · [发布](release.md)
+
 > 日期：2026-12-01 · 版本：0.3.0 · 分支 `main` · 提交 `5e00c38` 之后
 
 ## 1. 结论

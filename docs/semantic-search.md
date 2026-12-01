@@ -1,5 +1,7 @@
 # 语义搜索可行性研究
 
+> 文档导航：[索引](README.md) · [路线图](roadmap.md) · [构建](build.md) · [使用](usage.md) · [测试](testing.md) · [决策](decisions.md) · [发布](release.md)
+
 > 日期：2026-12-01 · 项目：GoldenDict++ / Aqua（Qt6 + goldendict-ng 引擎，离线词典）
 > 目标：评估"按意思找词"（semantic search）在现有离线词典环境下能做到什么程度。
 

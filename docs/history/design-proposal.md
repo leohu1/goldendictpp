@@ -240,4 +240,4 @@ macOS System Settings 式：左 `List`（外观 / 词典 / 取词 / 快捷键 / 
 
 ---
 
-> 本文为 2026-11 初版方案，现状与最新计划见 [roadmap.md](roadmap.md)。
+> 本文为 2026-11 初版方案，现状与最新计划见 [roadmap.md](../roadmap.md)。

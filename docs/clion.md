@@ -1,5 +1,7 @@
 # 在 CLion 中运行与调试
 
+> 文档导航：[索引](README.md) · [路线图](roadmap.md) · [构建](build.md) · [使用](usage.md) · [测试](testing.md) · [决策](decisions.md) · [发布](release.md)
+
 ## 1. 前置（本机已就绪）
 
 | 组件 | 本机位置 |

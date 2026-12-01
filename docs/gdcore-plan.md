@@ -1,5 +1,7 @@
 # gdcore 引入方案（goldendict-ng 编译为静态库）
 
+> 文档导航：[索引](README.md) · [路线图](roadmap.md) · [构建](build.md) · [使用](usage.md) · [测试](testing.md) · [决策](decisions.md) · [发布](release.md)
+
 状态：**可行性已验证，尚未开始编译**（本轮只完成取源与依赖盘点）。分支参考 `third_party/goldendict-ng`（稀疏检出 `src/`，3.2 MB）。
 
 ## 1. 源码结构（实测）

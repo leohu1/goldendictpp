@@ -61,6 +61,9 @@ public:
     Q_INVOKABLE void goForward();
     Q_INVOKABLE void rerender();
     Q_INVOKABLE void welcome();
+    // The current article HTML with a different .page top padding; used by
+    // the scan popup (which has no floating chrome above the article).
+    Q_INVOKABLE QString pageHtmlForInset(int topInset) const;
     void setSemanticSearch(SemanticSearch *semantic) { m_semantic = semantic; }
 
 signals:

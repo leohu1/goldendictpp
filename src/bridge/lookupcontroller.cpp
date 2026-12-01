@@ -205,6 +205,22 @@ void LookupController::welcome()
     buildPage();
 }
 
+QString LookupController::pageHtmlForInset(int topInset) const
+{
+    if (topInset < 0)
+        return m_html;
+    // The page template uses ".page{padding:<top>px 28px <bottom>px 28px;}".
+    // Rewrite the top value so the scan popup does not need a JS race-prone
+    // padding override after load.
+    static const QRegularExpression re(
+        QStringLiteral("padding:(\\d+)px 28px (\\d+)px 28px"));
+    QString html = m_html;
+    html.replace(re, QStringLiteral("padding:%1px 28px %2px 28px")
+                        .arg(topInset)
+                        .arg(QStringLiteral("\2")));
+    return html;
+}
+
 void LookupController::buildPage()
 {
     if (m_mode == 2) {

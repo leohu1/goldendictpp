@@ -114,7 +114,21 @@ public:
             return false;
         if (!g_hotkeyRegistered)
             return false;
-        const QString text = QGuiApplication::clipboard()->text().trimmed();
+        QString text = QGuiApplication::clipboard()->text().trimmed();
+        // Only hand over single-token text (same rule as the clipboard watcher):
+        // long paragraphs/sentences would produce a pointless "not found" page.
+        bool usable = !text.isEmpty() && text.size() <= 64
+            && !text.contains(QLatin1Char('\n')) && !text.contains(QLatin1Char('\r'));
+        if (usable) {
+            for (const QChar c : text) {
+                if (c.isSpace()) {
+                    usable = false;
+                    break;
+                }
+            }
+        }
+        if (!usable)
+            text.clear();
         emit m_owner->globalHotkeyTriggered(text);
         return true;
     }

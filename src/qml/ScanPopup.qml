@@ -113,7 +113,9 @@ Window {
                 ArticleWeb {
                     width: parent.width
                     height: parent.height - 38 - 12
-                    pageHtml: pop.visible ? lookup.pageHtml : ""
+                    // Popup-specific top padding is baked into the HTML (no JS
+                    // race); pageTopInset stays as a second line of defence.
+                    pageHtml: pop.visible ? lookup.pageHtmlForInset(12) : ""
                     pageTopInset: 12
                 }
 
@@ -145,7 +147,13 @@ Window {
     }
 
     function openFor(word) {
-        if (word !== undefined && word.length > 0 && word !== lookup.currentWord)
+        if (word === undefined || word === null || word.length === 0)
+            word = lookup.currentWord;
+        // Nothing to look up (empty selection and no current word): keep the
+        // popup closed instead of flashing a blank/welcome card.
+        if (word === undefined || word === null || word.length === 0)
+            return;
+        if (word !== lookup.currentWord)
             lookup.submit(word);
         // Centre on the screen that currently owns the mouse cursor so the
         // popup also shows up correctly on secondary monitors.

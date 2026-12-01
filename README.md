@@ -85,6 +85,30 @@ src/qml/     Main（无边框三栏 + 玻璃 chrome）· ArticleWeb（QtWebEngin
 
 ## 构建与部署（Windows / MSVC / Ninja）
 
+### 从 GitHub 克隆后构建（源码精简模式）
+
+仓库**不包含** `third_party/`、`build-upstream/`（上游 goldendict-ng 源码与 vcpkg 导出体积过大），
+因此克隆后默认只能构建「内置解析器」精简模式：
+
+```powershell
+cmake --preset builtin-release          # 或手动 -DGDPP_WITH_GDCCORE=OFF
+cmake --build build/builtin
+```
+
+该模式可运行 UI/设置/取词/翻译/正则/模糊等全部功能，但内置 MDX 解析器不完整
+（完整 MDX/MDD 需要 gdcore 引擎）。启用完整引擎：
+
+1. 按 [docs/gdcore-plan.md](docs/gdcore-plan.md) 准备 `third_party/goldendict-ng`
+   与 `build-upstream/gdcore.lib`；
+2. `cmake --preset msvc-release`（自动 `GDPP_WITH_GDCCORE=ON`）或手动加
+   `-DGDPP_WITH_GDCCORE=ON` 配置。
+
+GitHub Actions 的 `windows-build` 工作流使用精简模式构建并运行 `ctest`
+（`normalize` + `startup_smoke`）。
+
+### 从源码构建（完整模式，含引擎）
+
+
 Qt 6.9.3 模块：qtbase、qtdeclarative、qtshadertools、qtimageformats、qtwebengine、qtwebchannel、qtpositioning、qtsvg；启用 gdcore 时还需 **qt5compat、qtmultimedia**（上游依赖）。另需 VS2026、CMake ≥3.22、Ninja。
 
 ```powershell

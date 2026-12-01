@@ -167,3 +167,22 @@ $env:AQUA_SETTINGS="<某 ini>"; $env:AQUA_SEMANTIC_MAX="100";
 $env:AQUA_SEMANTIC_BUILD="1"; $env:AQUA_SEMANTIC_QUERY="高兴"; .\goldendictpp.exe
 ```
 两者均退出码 0，查询返回 5 本词典、语义建库+查询通过。
+
+## 8. GitHub 发布流程
+
+```powershell
+# 1) 首次推送
+git remote add origin https://github.com/<user>/<repo>.git
+git push -u origin main
+git push origin v0.3.0        # 本地已创建的注解标签
+
+# 2) 生成完整发布包（含语义模型）
+pwsh -File scripts/package.ps1 -WithSemanticModel
+
+# 3) 在 GitHub Releases 上传 dist/GoldenDictPP-0.3.0-win64.zip，
+#    Release notes 可直接引用 CHANGELOG.md，并附 SHA256：
+Get-FileHash dist/GoldenDictPP-0.3.0-win64.zip -Algorithm SHA256
+```
+
+注意：`build/`、`dist/`、`third_party/`、`*.log` 等已在 `.gitignore` 中，
+仓库不包含构建产物与上游引擎源码；发布包由本机或 CI 构建后上传。

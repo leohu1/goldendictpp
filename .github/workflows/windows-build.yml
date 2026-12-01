@@ -1,0 +1,47 @@
+name: windows-build
+
+# Source-only CI build. The goldendict-ng engine (third_party/, build-upstream/)
+# is not part of the repository, so CI builds the fallback "builtin" parser
+# configuration (GDPP_WITH_GDCCORE=OFF) and runs the headless tests.
+#
+# Full MDX/MDD support requires building gdcore first; see docs/gdcore-plan.md.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Qt 6.9.3
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.9.3"
+          arch: win64_msvc2022_64
+          modules: "qtwebengine qtwebchannel qtpositioning qt5compat qtmultimedia qtshadertools qtimageformats qtsvg"
+          cache: true
+
+      - name: Configure (builtin parsers)
+        run: >
+          cmake -S . -B build/ci -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_PREFIX_PATH="$env:Qt6_DIR"
+          -DGDPP_WITH_GDCCORE=OFF
+          -DGDPP_DEPLOY_RUNTIME=OFF
+
+      - name: Build
+        run: cmake --build build/ci
+
+      - name: Test
+        run: ctest --test-dir build/ci --output-on-failure

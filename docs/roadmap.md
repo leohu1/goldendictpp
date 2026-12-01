@@ -277,3 +277,13 @@ DictLibrary::regexSearch/fuzzySearch）与 UI（LookupController 分组 chip 页
   实测 aple→apple（174 ms）、兴高→高兴（18 ms）、recieve→receive（260 ms）
 - UI：`re:^apple`、`~aple` 分组 chip 结果页；搜索框占位提示已更新；中英文翻译同步
 - 测试钩子：AQUA_REGEX / AQUA_FUZZY
+
+## 语义搜索可行性研究（2026-12-01）
+
+完成调研并写入 docs/semantic-search.md：
+- 现有同义/近义/反义/分类词典（词林 69k、同义词大词典、近义词反义词、现代汉语分类等）
+  条目内以 gdlookup 链接列出同组词，可离线抽取成语义关系库 → 推荐第一阶段
+- 全文检索 + 同义查询扩展可做轻量"释义级语义检索" → 第二阶段
+- 离线向量检索（bge-small-zh ONNX ~95MB / 多语 MiniLM int8 ~113MB + onnxruntime）
+  可作为可选模型包 → 第三阶段；fastText 中文 6.7GB 与 OpenHowNet 非商用许可不适合
+- 在线/本地 LLM 仅作可选项，不违背离线默认体验

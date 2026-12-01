@@ -247,6 +247,16 @@ ApplicationWindow {
         id: scanPopup
     }
 
+    // Pre-create the scan popup (off-screen) and warm its WebEngine once the
+    // main window is fully up, so the first hotkey does not pay the cold-start
+    // cost.
+    Timer {
+        interval: 2500
+        repeat: false
+        running: true
+        onTriggered: scanPopup.warmUp()
+    }
+
     Connections {
         target: aqua
         function onSettingsRequested() {

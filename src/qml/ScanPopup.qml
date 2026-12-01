@@ -7,6 +7,17 @@ Window {
     id: pop
 
     property string word: lookup.currentWord
+    // Warm-up: the first hotkey used to pay for native-window creation and the
+    // first WebEngine load (~600-800 ms). This creates the window off-screen and
+    // loads a tiny page once after startup so the first real popup is warm.
+    property bool warmed: false
+    readonly property string loadingText: qsTr("正在载入…")
+    readonly property string warmHtml:
+        "<html><body style='margin:0;background:transparent;display:flex;"
+        + "align-items:center;justify-content:center;height:100vh;font-family:sans-serif;"
+        + "color:#888;font-size:13px'>" + loadingText + "</body></html>"
+    // True while the article for a newly selected word is being built.
+    property bool pending: false
 
     width: 480
     height: 360
@@ -116,7 +127,10 @@ Window {
                     height: parent.height - 38 - 12
                     // Popup-specific top padding is baked into the HTML (no JS
                     // race); pageTopInset stays as a second line of defence.
-                    pageHtml: pop.visible ? lookup.pageHtmlForInset(12) : ""
+                    pageHtml: pop.visible
+                              ? (pop.pending ? pop.warmHtml
+                                            : lookup.pageHtmlForInset(12))
+                              : (pop.warmed ? pop.warmHtml : "")
                     pageTopInset: 12
                 }
 
@@ -141,10 +155,29 @@ Window {
     }
 
     Timer {
+        id: warmHideTimer
+        interval: 250
+        repeat: false
+        onTriggered: pop.hide()
+    }
+
+    Timer {
         id: autoHideTimer
         interval: 500
         repeat: false
         onTriggered: if (aqua.scanPopupAutoHide) pop.close()
+    }
+
+    function warmUp() {
+        if (warmed)
+            return;
+        const oldX = pop.x;
+        const oldY = pop.y;
+        pop.x = -20000;
+        pop.y = -20000;
+        warmed = true;
+        pop.show();
+        warmHideTimer.restart();
     }
 
     function openFor(word) {
@@ -154,18 +187,21 @@ Window {
         // popup closed instead of flashing a blank/welcome card.
         if (word === undefined || word === null || word.length === 0)
             return;
-        if (word !== lookup.currentWord)
-            lookup.submit(word);
-        // Centre on the screen that currently owns the mouse cursor so the
-        // popup also shows up correctly on secondary monitors.
+        // Show the window first: building the article HTML and loading the web
+        // view takes a few hundred ms, and the user should see the popup
+        // immediately (it updates in place once the lookup is ready).
         const placement = aqua.scanPopupPlacement(pop.width, pop.height);
         if (placement && placement.x !== undefined) {
             pop.x = placement.x;
             pop.y = placement.y;
         }
+        pending = word !== lookup.currentWord;
         pop.show();
         pop.raise();
-        pop.requestActivate();
+        if (pending) {
+            lookup.submit(word);
+            pending = false;
+        }
     }
 
     onClosing: autoHideTimer.stop()

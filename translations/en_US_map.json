@@ -163,5 +163,6 @@
   "服务端的 embedding 模型 id": "Server-side embedding model id",
   "用法": "Usage",
   "在搜索框输入 sem:<一句话或词>，例如 sem:心情很好、sem:walk slowly": "Type sem:<sentence or word> in the search box, e.g. sem:happy or sem:walk slowly",
-  "选择语义模型目录（含 model_quantized.onnx / tokenizer.json）": "Choose the semantic model folder (with model_quantized.onnx / tokenizer.json)"
+  "选择语义模型目录（含 model_quantized.onnx / tokenizer.json）": "Choose the semantic model folder (with model_quantized.onnx / tokenizer.json)",
+  "正在载入…": "Loading…"
 }

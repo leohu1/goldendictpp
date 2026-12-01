@@ -116,141 +116,141 @@
     </message>
     <message>
       <location filename="../src/qml/Main.qml" line="211" />
-      <location filename="../src/qml/Main.qml" line="907" />
+      <location filename="../src/qml/Main.qml" line="917" />
       <source>这本词典没有该词条的发音</source>
       <translation>This dictionary has no audio for this entry</translation>
     </message>
     <message>
-      <location filename="../src/qml/Main.qml" line="286" />
-      <location filename="../src/qml/Main.qml" line="847" />
+      <location filename="../src/qml/Main.qml" line="296" />
+      <location filename="../src/qml/Main.qml" line="857" />
       <source>全部词典</source>
       <translation>All dictionaries</translation>
     </message>
     <message>
-      <location filename="../src/qml/Main.qml" line="334" />
+      <location filename="../src/qml/Main.qml" line="344" />
       <source>粘贴单词或句子，Ctrl+Enter 翻译（逐词释义，离线）</source>
       <translation>Paste a word or sentence; Ctrl+Enter to translate (offline glosses)</translation>
     </message>
     <message>
-      <location filename="../src/qml/Main.qml" line="358" />
-      <location filename="../src/qml/Main.qml" line="516" />
-      <location filename="../src/qml/Main.qml" line="650" />
+      <location filename="../src/qml/Main.qml" line="368" />
+      <location filename="../src/qml/Main.qml" line="526" />
+      <location filename="../src/qml/Main.qml" line="660" />
       <source>清空</source>
       <translation>Clear</translation>
     </message>
     <message>
-      <location filename="../src/qml/Main.qml" line="365" />
+      <location filename="../src/qml/Main.qml" line="375" />
       <source>翻译</source>
       <translation>Translate</translation>
     </message>
     <message>
-      <location filename="../src/qml/Main.qml" line="483" />
+      <location filename="../src/qml/Main.qml" line="493" />
       <source>还没有查询历史</source>
       <translation>No history yet</translation>
     </message>
     <message>
-      <location filename="../src/qml/Main.qml" line="499" />
+      <location filename="../src/qml/Main.qml" line="509" />
       <source>查询历史 · %1 条</source>
       <translation>History · %1 entries</translation>
     </message>
     <message>
-      <location filename="../src/qml/Main.qml" line="506" />
-      <location filename="../src/qml/Main.qml" line="640" />
+      <location filename="../src/qml/Main.qml" line="516" />
+      <location filename="../src/qml/Main.qml" line="650" />
       <source>导出</source>
       <translation>Export</translation>
     </message>
     <message>
-      <location filename="../src/qml/Main.qml" line="509" />
-      <location filename="../src/qml/Main.qml" line="643" />
+      <location filename="../src/qml/Main.qml" line="519" />
+      <location filename="../src/qml/Main.qml" line="653" />
       <source>已导出：%1</source>
       <translation>Exported to: %1</translation>
     </message>
     <message>
-      <location filename="../src/qml/Main.qml" line="510" />
-      <location filename="../src/qml/Main.qml" line="644" />
+      <location filename="../src/qml/Main.qml" line="520" />
+      <location filename="../src/qml/Main.qml" line="654" />
       <source>导出失败</source>
       <translation>Export failed</translation>
     </message>
     <message>
-      <location filename="../src/qml/Main.qml" line="521" />
+      <location filename="../src/qml/Main.qml" line="531" />
       <source>已清空查询历史</source>
       <translation>History cleared</translation>
     </message>
     <message>
-      <location filename="../src/qml/Main.qml" line="601" />
+      <location filename="../src/qml/Main.qml" line="611" />
       <source>删除这条记录</source>
       <translation>Delete this entry</translation>
     </message>
     <message>
-      <location filename="../src/qml/Main.qml" line="617" />
+      <location filename="../src/qml/Main.qml" line="627" />
       <source>生词本还是空的 · 按 Ctrl+D 加入当前词</source>
       <translation type="unfinished">
       </translation>
     </message>
     <message>
-      <location filename="../src/qml/Main.qml" line="898" />
+      <location filename="../src/qml/Main.qml" line="908" />
       <source>加入生词本 (Ctrl+D)</source>
       <translation type="unfinished">
       </translation>
     </message>
     <message>
-      <location filename="../src/qml/Main.qml" line="633" />
+      <location filename="../src/qml/Main.qml" line="643" />
       <source>生词本 · %1 条</source>
       <translation>Favorites · %1 entries</translation>
     </message>
     <message>
-      <location filename="../src/qml/Main.qml" line="655" />
+      <location filename="../src/qml/Main.qml" line="665" />
       <source>已清空生词本</source>
       <translation>Favorites cleared</translation>
     </message>
     <message>
-      <location filename="../src/qml/Main.qml" line="702" />
-      <location filename="../src/qml/Main.qml" line="724" />
+      <location filename="../src/qml/Main.qml" line="712" />
+      <location filename="../src/qml/Main.qml" line="734" />
       <source>从生词本删除</source>
       <translation>Remove from favorites</translation>
     </message>
     <message>
-      <location filename="../src/qml/Main.qml" line="770" />
+      <location filename="../src/qml/Main.qml" line="780" />
       <source>显示/隐藏侧栏 (Ctrl+B)</source>
       <translation>Toggle sidebar (Ctrl+B)</translation>
     </message>
     <message>
-      <location filename="../src/qml/Main.qml" line="776" />
+      <location filename="../src/qml/Main.qml" line="786" />
       <source>后退 (Alt+←)</source>
       <translation>Back (Alt+Left)</translation>
     </message>
     <message>
-      <location filename="../src/qml/Main.qml" line="782" />
+      <location filename="../src/qml/Main.qml" line="792" />
       <source>前进 (Alt+→)</source>
       <translation>Forward (Alt+Right)</translation>
     </message>
     <message>
-      <location filename="../src/qml/Main.qml" line="904" />
+      <location filename="../src/qml/Main.qml" line="914" />
       <source>朗读 (Alt+S)</source>
       <translation>Pronounce (Alt+S)</translation>
     </message>
     <message>
-      <location filename="../src/qml/Main.qml" line="912" />
+      <location filename="../src/qml/Main.qml" line="922" />
       <source>设置 (Ctrl+,)</source>
       <translation>Settings (Ctrl+,)</translation>
     </message>
     <message>
-      <location filename="../src/qml/Main.qml" line="917" />
+      <location filename="../src/qml/Main.qml" line="927" />
       <source>浅色 / 深色</source>
       <translation>Light / Dark</translation>
     </message>
     <message>
-      <location filename="../src/qml/Main.qml" line="938" />
+      <location filename="../src/qml/Main.qml" line="948" />
       <source>「%1」的查询结果</source>
       <translation>Results for “%1”</translation>
     </message>
     <message>
-      <location filename="../src/qml/Main.qml" line="951" />
+      <location filename="../src/qml/Main.qml" line="961" />
       <source>%1 / %2 本词典命中</source>
       <translation>%1 / %2 dictionaries matched</translation>
     </message>
     <message>
-      <location filename="../src/qml/Main.qml" line="969" />
+      <location filename="../src/qml/Main.qml" line="979" />
       <source>相关度</source>
       <translation>Relevance</translation>
     </message>
@@ -258,24 +258,29 @@
   <context>
     <name>ScanPopup</name>
     <message>
-      <location filename="../src/qml/ScanPopup.qml" line="15" />
+      <location filename="../src/qml/ScanPopup.qml" line="28" />
       <source>Aqua 取词</source>
       <translation>Aqua Scan</translation>
     </message>
     <message>
-      <location filename="../src/qml/ScanPopup.qml" line="58" />
+      <location filename="../src/qml/ScanPopup.qml" line="92" />
       <source>取词</source>
       <translation>Scan</translation>
     </message>
     <message>
-      <location filename="../src/qml/ScanPopup.qml" line="73" />
+      <location filename="../src/qml/ScanPopup.qml" line="107" />
       <source>在主窗口打开</source>
       <translation>Open in main window</translation>
     </message>
     <message>
-      <location filename="../src/qml/ScanPopup.qml" line="82" />
+      <location filename="../src/qml/ScanPopup.qml" line="117" />
       <source>关闭</source>
       <translation>Close</translation>
+    </message>
+    <message>
+      <location filename="../src/qml/ScanPopup.qml" line="14" />
+      <source>正在载入…</source>
+      <translation>Loading…</translation>
     </message>
   </context>
   <context>

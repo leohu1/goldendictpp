@@ -29,7 +29,7 @@ jobs:
         with:
           version: "6.9.3"
           arch: win64_msvc2022_64
-          modules: "qtwebengine qtwebchannel qtpositioning qt5compat qtmultimedia qtshadertools qtimageformats qtsvg"
+          modules: "qtwebengine qtwebchannel qtpositioning qt5compat qtmultimedia qtshadertools qtimageformats"
           cache: true
 
       - name: Configure (builtin parsers)

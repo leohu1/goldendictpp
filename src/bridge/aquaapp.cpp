@@ -6,6 +6,7 @@
 #include <windows.h>
 #include <QAbstractNativeEventFilter>
 #include <QGuiApplication>
+#include <QTimer>
 #include <QScreen>
 #include <QClipboard>
 #include <QCursor>
@@ -23,6 +24,7 @@
 #include <QUrl>
 #include <QUrlQuery>
 #include <QGuiApplication>
+#include <QTimer>
 #include <QScreen>
 #include <QWindow>
 
@@ -74,6 +76,7 @@ bool parseHotkey(const QString &sequence, UINT *mods, UINT *vk)
 HHOOK g_keyboardHook = nullptr;
 AquaApp *g_hookOwner = nullptr;
 qint64 g_lastCopyMs = 0;
+qint64 g_lastClipboardEventMs = 0;
 
 LRESULT CALLBACK keyboardProc(int code, WPARAM wParam, LPARAM lParam)
 {
@@ -162,6 +165,20 @@ AquaApp::AquaApp(QObject *parent)
 
 void AquaApp::onClipboardChanged()
 {
+    // Double Ctrl+C gesture: two clipboard updates in quick succession while
+    // another app is focused. Works even when the popup watcher itself is off.
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    const bool background =
+        QGuiApplication::applicationState() != Qt::ApplicationActive;
+    if (m_doubleCopyEnabled && background) {
+        if (g_lastClipboardEventMs != 0 && nowMs - g_lastClipboardEventMs < 700) {
+            g_lastClipboardEventMs = 0;
+            handleDoubleCopy();
+            return;
+        }
+        g_lastClipboardEventMs = nowMs;
+    }
+
     if (!m_scanPopupEnabled)
         return;
     // Only react while another application is in the foreground ("select and
@@ -281,27 +298,12 @@ void AquaApp::setDoubleCopyEnabled(bool value)
 
 void AquaApp::setupDoubleCopyMonitor(bool enabled)
 {
-#ifdef Q_OS_WIN
-    if (enabled) {
-        if (g_keyboardHook)
-            return;
-        g_hookOwner = this;
-        g_keyboardHook = SetWindowsHookExW(WH_KEYBOARD_LL, keyboardProc,
-                                           GetModuleHandleW(nullptr), 0);
-        if (!g_keyboardHook)
-            fprintf(stderr, "[aqua] double-copy keyboard hook failed\n");
-        else
-            fprintf(stderr, "[aqua] double-copy monitor installed\n");
-    } else if (g_keyboardHook) {
-        UnhookWindowsHookEx(g_keyboardHook);
-        g_keyboardHook = nullptr;
-        g_hookOwner = nullptr;
-        fprintf(stderr, "[aqua] double-copy monitor removed\n");
-    }
-#else
-    Q_UNUSED(enabled);
-#endif
+    // Double Ctrl+C is detected through clipboard-update timing (see
+    // onClipboardChanged): low-level keyboard hooks and GetAsyncKeyState both
+    // proved unreliable while another application owns the foreground.
+    g_lastClipboardEventMs = 0;
 }
+
 
 void AquaApp::handleDoubleCopy()
 {
@@ -324,6 +326,20 @@ void AquaApp::handleDoubleCopy()
 void AquaApp::showSettings()
 {
     emit settingsRequested();
+}
+
+void AquaApp::activateMainWindow()
+{
+    for (QWindow *window : QGuiApplication::topLevelWindows()) {
+        if (!window || window->title().contains(QLatin1String("取词")))
+            continue;
+        if (window->windowState() & Qt::WindowMinimized)
+            window->showNormal();
+        window->show();
+        window->raise();
+        window->requestActivate();
+        return;
+    }
 }
 
 QVariantMap AquaApp::scanPopupPlacement(int width, int height) const

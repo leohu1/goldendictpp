@@ -98,6 +98,7 @@ Window {
                             onClicked: {
                                 lookup.submit(pop.word);
                                 pop.close();
+                                aqua.activateMainWindow();
                             }
                         }
                         AquaIconButton {

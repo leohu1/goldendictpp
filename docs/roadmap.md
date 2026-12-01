@@ -317,3 +317,16 @@ DictLibrary::regexSearch/fuzzySearch）与 UI（LookupController 分组 chip 页
     openFor() 在没有任何可查词时不弹出浮窗（避免空白卡片）
 - 验证：剪贴板单词 → 正常显示词条；句子/空白 → 不弹窗；关闭再热键、连续热键、
   自动隐藏后热键均正常
+
+## 第十五次复核（双击 Ctrl+C 失效 / 取词浮窗“在主窗口打开”）
+
+- 双击 Ctrl+C 失效：低级键盘钩子（WH_KEYBOARD_LL）在本环境收不到事件；
+  后台窗口下 GetAsyncKeyState 也读不到按键。改为**剪贴板更新时序**判定：
+  应用不在前台时，两次剪贴板更新间隔 < 700ms 视为双击 Ctrl+C 手势，
+  实测（两次 Set-Clipboard/两次复制）可稳定弹窗
+- “在主窗口打开”按钮不激活主窗口：新增 AquaApp::activateMainWindow()，
+  按标题找到主窗口 → showNormal()/show()/raise()/requestActivate()；
+  弹窗按钮点击后关闭浮窗并把主窗口提到前台
+- 顺带修复：按钮点击区域（浮窗有 14px 阴影边距）、清理调试输出
+- 验证：后台应用双击复制 → 浮窗显示词条；点击前进 → 浮窗关闭且主窗口变为前台；
+  关闭按钮/自动隐藏正常

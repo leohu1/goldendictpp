@@ -68,6 +68,9 @@ public:
 
     Q_INVOKABLE void showSettings();
     Q_INVOKABLE void showScanPopup(const QString &word = QString());
+    // Brings the main window to the foreground (used by the scan popup's
+    // "open in main window" button).
+    Q_INVOKABLE void activateMainWindow();
     // Preferred popup position: horizontally centred on the screen under the
     // mouse cursor, slightly below the top (multi-monitor friendly).
     Q_INVOKABLE QVariantMap scanPopupPlacement(int width, int height) const;

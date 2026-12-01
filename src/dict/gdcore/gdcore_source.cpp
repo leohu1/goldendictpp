@@ -32,6 +32,10 @@
 #include "metadata.hh"
 #include "dict/dictdfiles.hh"
 #include "dict/epwing.hh"
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 #include "dict/dsl.hh"
 #include "dict/mdx.hh"
 #include "dict/sdict.hh"
@@ -677,6 +681,30 @@ private:
 
 } // namespace
 
+namespace {
+// The EPWING EB library (eb_bind) takes a native 8-bit path and cannot open
+// UTF-8/CJK directory names. Pass the local ANSI encoding when the path is not
+// plain ASCII (on Chinese Windows this is GBK, which covers most CJK names).
+std::string epwingNativePath(const QString &path)
+{
+    const QString native = QDir::toNativeSeparators(path);
+    bool ascii = true;
+    for (const QChar c : native) {
+        if (c.unicode() > 0x7f) {
+            ascii = false;
+            break;
+        }
+    }
+    if (ascii)
+        return native.toStdString();
+#ifdef Q_OS_WIN
+    return native.toLocal8Bit().toStdString();
+#else
+    return native.toStdString();
+#endif
+}
+} // namespace
+
 std::vector<std::shared_ptr<DictSource>> makeGdcoreSources(const std::vector<std::string> &files,
                                                            const std::string &indicesDir)
 {
@@ -693,12 +721,34 @@ std::vector<std::shared_ptr<DictSource>> makeGdcoreSources(const std::vector<std
     for (const auto &f : files) {
         const auto dot = f.find_last_of('.');
         const std::string ext = dot == std::string::npos ? std::string() : f.substr(dot + 1);
-        if (ext == "mdx")
+        const std::string base = QFileInfo(QString::fromStdString(f)).fileName().toLower().toStdString();
+        if (base == "catalogs")
+            epwing.push_back(epwingNativePath(QString::fromStdString(f)));
+        else if (ext == "mdx")
             mdx.push_back(f);
         else if (ext == "bgl")
             bgl.push_back(f);
-        else if (ext == "ebz" || ext == "eb")
-            epwing.push_back(f);
+        else if (ext == "ebz" || ext == "eb") {
+            // EPWING is loaded per book directory via its "CATALOGS" file; find
+            // it in the parent directories when a loose .ebz was passed.
+            QFileInfo info(QString::fromStdString(f));
+            QDir dir = info.dir();
+            QString catalogs;
+            for (int depth = 0; depth < 4 && !dir.isRoot(); ++depth) {
+                const QString candidate = dir.filePath(QStringLiteral("CATALOGS"));
+                if (QFileInfo::exists(candidate)) {
+                    catalogs = candidate;
+                    break;
+                }
+                dir = QDir(dir.filePath(QStringLiteral("..")));
+            }
+            // The engine matches the suffix "<separator>catalogs" using the
+            // platform separator, so hand it a native path (Qt uses '/').
+            if (!catalogs.isEmpty())
+                epwing.push_back(epwingNativePath(catalogs));
+            else
+                epwing.push_back(f);
+        }
         else if (ext == "xdxf")
             xdxf.push_back(f);
         else if (ext == "index")

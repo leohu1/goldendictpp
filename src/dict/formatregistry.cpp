@@ -78,7 +78,10 @@ QVector<DictFormatInfo> all()
         // Formats served only by the upstream engine (no built-in parser).
         {QStringLiteral("babylon"), QStringLiteral("Babylon BGL"), {QStringLiteral("*.bgl")},
          QStringLiteral("*.bgl")},
-        {QStringLiteral("epwing"), QStringLiteral("EPWING"), {QStringLiteral("*.ebz"), QStringLiteral("*.eb")},
+        // EPWING: the scanner finds the .ebz files; the engine needs the book's
+        // "CATALOGS" file, which gdcore_source locates by walking up parents.
+        {QStringLiteral("epwing"), QStringLiteral("EPWING"),
+         {QStringLiteral("*.ebz"), QStringLiteral("*.eb")},
          QStringLiteral("*.ebz")},
         {QStringLiteral("sdict"), QStringLiteral("SDict"), {QStringLiteral("*.sdict")},
          QStringLiteral("*.sdict")},

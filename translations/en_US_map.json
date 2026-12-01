@@ -194,5 +194,14 @@
   "连接测试": "Connection test",
   "用当前提供方发送一条测试请求（离线模型/在线接口均可）": "Send one test request with the current provider (offline model or online API)",
   "测试连接": "Test connection",
-  "测试中…": "Testing…"
+  "测试中…": "Testing…",
+  "缓存与索引": "Cache & index",
+  "清理词表缓存": "Clear headword cache",
+  "索引文件": "Index files",
+  "清理索引": "Clear index",
+  "词表缓存 %1": "Headword cache %1",
+  "全文索引 %1": "Full-text index %1",
+  "语义索引 %1（%2 词）": "Semantic index %1 (%2 words)",
+  "语义索引：未建立": "Semantic index: not built",
+  "已清理语义索引": "Semantic index cleared"
 }

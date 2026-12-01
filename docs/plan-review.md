@@ -206,3 +206,26 @@ P2-2（FTS 高亮）→ P2-4（格式扩展）。
 - P2-3 缓存/索引管理（headwords 191MB、gdcore 索引 306MB 的占用显示与清理）
 - P2-2 FTS 全局相关度顺序 + 命中高亮
 - P2-4 EPWING 加载排查 + zim/slob 注册
+
+## 13. P2 执行（续）
+
+### P2-3 缓存与索引管理 ✅（已完成）
+- `DictLibrary`：`headwordCacheText` / `fullTextIndexText`（词表缓存/全文索引占用）、
+  `clearHeadwordCache()`；`SemanticSearch`：`indexInfo` / `clearIndex()`
+- 设置 → 词典库新增「缓存与索引」行（显示占用 + 清理词表缓存）；
+  设置 → 语义新增「索引文件」行（占用 + 清理索引）
+- 实测：词表缓存 8.7MB/真实 191.4MB、全文索引 233.5MB/306.2MB、语义索引大小与词数显示正确；
+  清理后目录移除，功能按需自动重建
+
+### P2-4 格式扩展（部分完成，受限）
+- 已排查 EPWING：扫描到 `.ebz` 后上游要求以书的 `CATALOGS` 文件为入口；
+  已在 gdcore_source 中实现“向上查找 CATALOGS + 路径转换”
+- 结论：**EPWING 在非 ASCII（日文/中文）目录下仍无法加载**——上游 EB 库
+  `eb_bind` 只接受本地 8-bit 路径，8.3 短名在 F: 已禁用，GBK/UTF-8 转换均失败；
+  ASCII 路径下的 EPWING 预期可用（未测样本）。建议用户把 EPWING 移动到 ASCII 路径，
+  或上游改用 QFile/宽字符接口后再支持
+- ZIM/SLOB：上游源码有实现，但 gdcore 收集器未接入，且可能有额外依赖（本次未做）
+
+### P2-2 全文排序/高亮（未开始）
+- 现状：按词典分组、组内为上游相关度顺序；无命中高亮。改造点已明确（全局相关度排序 +
+  文章内 JS 高亮），留待后续。

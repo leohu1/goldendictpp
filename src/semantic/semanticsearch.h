@@ -33,6 +33,7 @@ class SemanticSearch : public QObject
     Q_PROPERTY(bool testing READ testing NOTIFY statusChanged)
     // Last detailed status/error message (also used by 'test connection').
     Q_PROPERTY(QString message READ lastMessage NOTIFY statusChanged)
+    Q_PROPERTY(QString indexInfo READ indexInfo NOTIFY statusChanged)
 
 public:
     explicit SemanticSearch(DictLibrary *library, QObject *parent = nullptr);
@@ -61,6 +62,8 @@ public:
     // Runs a small embedding request against the configured provider and
     // reports the result through message/statusText.
     Q_INVOKABLE void testConnection();
+    Q_INVOKABLE void clearIndex();
+    QString indexInfo() const;
     bool testing() const;
     int progress() const;
     // Returns the closest words for a natural-language (or single word) query.

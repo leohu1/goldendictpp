@@ -496,6 +496,19 @@ ApplicationWindow {
                         }
 
                         SettingsRow {
+                            label: qsTr("缓存与索引")
+                            hint: dictList.headwordCacheText + " · " + dictList.fullTextIndexText
+
+                            AquaButton {
+                                anchors.right: parent.right
+                                anchors.rightMargin: Metrics.rowPaddingX
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: qsTr("清理词表缓存")
+                                onClicked: dictList.clearHeadwordCache()
+                            }
+                        }
+
+                        SettingsRow {
                             label: qsTr("词典扫描")
                             hint: dictList.scanStatus
                             visible: dictList.scanning
@@ -867,6 +880,21 @@ ApplicationWindow {
                                 text: semantic.remoteModel
                                 placeholder: "text-embedding-3-small"
                                 onCommitted: function (value) { semantic.remoteModel = value; }
+                            }
+                        }
+
+                        SettingsRow {
+                            label: qsTr("索引文件")
+                            hint: semantic.indexInfo
+
+                            AquaButton {
+                                anchors.right: parent.right
+                                anchors.rightMargin: Metrics.rowPaddingX
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: qsTr("清理索引")
+                                danger: true
+                                enabled: !semantic.busy
+                                onClicked: semantic.clearIndex()
                             }
                         }
 

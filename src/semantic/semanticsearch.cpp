@@ -1194,6 +1194,33 @@ void SemanticSearch::buildIndex()
     });
 }
 
+QString SemanticSearch::indexInfo() const
+{
+    const QDir dir(semanticDataDir());
+    qint64 total = 0;
+    const QFileInfoList files = dir.entryInfoList(QDir::Files);
+    for (const QFileInfo &file : files)
+        total += file.size();
+    if (total <= 0)
+        return QStringLiteral("语义索引：未建立");
+    const QString size = total >= 1024 * 1024
+        ? QStringLiteral("%1 MB").arg(double(total) / (1024.0 * 1024.0), 0, 'f', 1)
+        : QStringLiteral("%1 KB").arg(double(total) / 1024.0, 0, 'f', 0);
+    return QStringLiteral("语义索引 %1（%2 词）").arg(size).arg(d->wordCount);
+}
+
+void SemanticSearch::clearIndex()
+{
+    if (d->busy)
+        return;
+    QDir(semanticDataDir()).removeRecursively();
+    d->indexLoaded = false;
+    d->wordCount = 0;
+    d->index = VectorIndex();
+    setStatus(QStringLiteral("已清理语义索引"));
+    emit statusChanged();
+}
+
 QStringList SemanticSearch::search(const QString &text, int max)
 {
     if (text.trimmed().isEmpty())

@@ -44,6 +44,9 @@ class DictLibrary : public QAbstractListModel
     // Background dictionary scan (add/remove folder no longer blocks the UI).
     Q_PROPERTY(bool scanning READ scanning NOTIFY scanningChanged)
     Q_PROPERTY(QString scanStatus READ scanStatus NOTIFY scanningChanged)
+    // Regenerable caches (headword lists for regex/fuzzy/semantic + FTS index).
+    Q_PROPERTY(QString headwordCacheText READ headwordCacheText NOTIFY countChanged)
+    Q_PROPERTY(QString fullTextIndexText READ fullTextIndexText NOTIFY countChanged)
 
 public:
     enum Roles {
@@ -81,6 +84,9 @@ public:
     // scanStatus. A request during a running scan is coalesced.
     Q_INVOKABLE void rescanAsync();
     Q_INVOKABLE void cancelScan();
+    Q_INVOKABLE void clearHeadwordCache();
+    QString headwordCacheText() const;
+    QString fullTextIndexText() const;
     bool scanning() const { return m_scanning; }
     QString scanStatus() const { return m_scanStatus; }
     Q_INVOKABLE void toggle(int row);

@@ -371,6 +371,24 @@ int main(int argc, char *argv[])
     if (qEnvironmentVariableIsSet("AQUA_DOUBLE_COPY"))
         meta.setDoubleCopyEnabled(qEnvironmentVariable("AQUA_DOUBLE_COPY") != QLatin1String("0"));
 
+    // AQUA_CACHE_INFO=1 [+ AQUA_CLEAR_CACHE=1] : print/clear regenerable caches.
+    if (qEnvironmentVariableIsSet("AQUA_CACHE_INFO")) {
+        fprintf(stdout, "CACHE before: %s | %s | %s\n",
+                qUtf8Printable(library.headwordCacheText()),
+                qUtf8Printable(library.fullTextIndexText()),
+                qUtf8Printable(semantic.indexInfo()));
+        if (qEnvironmentVariableIsSet("AQUA_CLEAR_CACHE")) {
+            library.clearHeadwordCache();
+            semantic.clearIndex();
+            fprintf(stdout, "CACHE after: %s | %s | %s\n",
+                    qUtf8Printable(library.headwordCacheText()),
+                    qUtf8Printable(library.fullTextIndexText()),
+                    qUtf8Printable(semantic.indexInfo()));
+        }
+        fflush(stdout);
+        _exit(0);
+    }
+
     // AQUA_TEST_ADD_FOLDER=file:///path : simulate "add folder" with a QML URL,
     // so the FolderDialog code path can be verified headlessly.
     if (qEnvironmentVariableIsSet("AQUA_TEST_ADD_FOLDER")) {

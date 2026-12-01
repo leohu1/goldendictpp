@@ -1415,6 +1415,51 @@ QVariantList DictLibrary::fuzzySearch(const QString &word, int maxPerDict)
     return grouped;
 }
 
+namespace {
+qint64 directorySize(const QString &path)
+{
+    qint64 total = 0;
+    QDirIterator it(path, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        it.next();
+        total += QFileInfo(it.fileInfo()).size();
+    }
+    return total;
+}
+
+QString sizeText(qint64 bytes)
+{
+    if (bytes >= qint64(1024) * 1024 * 1024)
+        return QStringLiteral("%1 GB").arg(double(bytes) / (1024.0 * 1024.0 * 1024.0), 0, 'f', 2);
+    if (bytes >= 1024 * 1024)
+        return QStringLiteral("%1 MB").arg(double(bytes) / (1024.0 * 1024.0), 0, 'f', 1);
+    return QStringLiteral("%1 KB").arg(double(bytes) / 1024.0, 0, 'f', 0);
+}
+} // namespace
+
+QString DictLibrary::headwordCacheText() const
+{
+    const QString dir = QFileInfo(aquaSettingsPath()).absolutePath()
+        + QStringLiteral("/headwords");
+    return QStringLiteral("词表缓存 %1").arg(sizeText(directorySize(dir)));
+}
+
+QString DictLibrary::fullTextIndexText() const
+{
+    const QString dir = QFileInfo(aquaSettingsPath()).absolutePath()
+        + QStringLiteral("/gdcore-index");
+    return QStringLiteral("全文索引 %1").arg(sizeText(directorySize(dir)));
+}
+
+void DictLibrary::clearHeadwordCache()
+{
+    const QString dir = QFileInfo(aquaSettingsPath()).absolutePath()
+        + QStringLiteral("/headwords");
+    QDir(dir).removeRecursively();
+    bumpRevision();
+    emit countChanged();
+}
+
 QStringList DictLibrary::semanticVocabulary(int maxTotal) const
 {
     QStringList out;

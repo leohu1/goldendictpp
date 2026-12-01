@@ -13,6 +13,22 @@ find_package(Qt6 6.6 REQUIRED COMPONENTS Quick QuickControls2 QuickLayouts Quick
 
 qt_standard_project_setup()
 
+# ---------------------------------------------------------------------------
+# Toolchain sanity check: this project is built against the MSVC Qt package
+# (msvc2022_64). CLion's bundled MinGW toolchain produces a wall of unrelated
+# errors, so fail at configure time with an actionable message instead.
+# ---------------------------------------------------------------------------
+if(WIN32 AND NOT MSVC)
+    get_target_property(_aqua_qt_core_implib Qt6::Core IMPORTED_IMPLIB)
+    if(_aqua_qt_core_implib AND _aqua_qt_core_implib MATCHES "msvc")
+        message(FATAL_ERROR
+            "当前使用的是非 MSVC 编译器（${CMAKE_CXX_COMPILER_ID}），但 Qt 是 MSVC 版："
+            "${_aqua_qt_core_implib}\n"
+            "请在 CLion 中把 Toolchain 切换为 Visual Studio（或从 "
+            "x64 Native Tools Command Prompt 构建），不要使用 CLion 自带的 MinGW。")
+    endif()
+endif()
+
 get_target_property(_aqua_qmake Qt6::qmake IMPORTED_LOCATION)
 get_filename_component(_aqua_qt_bin "${_aqua_qmake}" DIRECTORY)
 find_program(AQUA_LRELEASE_EXE NAMES lrelease HINTS "${_aqua_qt_bin}")

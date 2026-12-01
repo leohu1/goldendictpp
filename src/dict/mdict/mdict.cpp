@@ -175,7 +175,7 @@ QString MdictDict::foldWord(const QString &word) const
     QString w = word;
     w.replace(QLatin1Char(0x00DF), QStringLiteral("ss"));
     w.replace(QLatin1Char(0x00E6), QStringLiteral("ae"));
-    w.replace(QLatin1Char(0x0153), QStringLiteral("oe"));
+    w.replace(QChar(0x0153), QStringLiteral("oe"));
     const QString d = w.normalized(QString::NormalizationForm_KD);
     QString stripped;
     stripped.reserve(d.size());

@@ -94,6 +94,31 @@ ctest --output-on-failure
 > `Aqua/gdcore-index/<hash>_FTS_x`。升级后旧索引不会被识别，需重新点一次
 > 「建立全文索引」（已完成/未完成的词典会自动补齐）。
 
+### CLion 构建配置（重要）
+
+CLion 默认可能选中自带的 **MinGW** 工具链，而本项目使用 **MSVC 版 Qt**
+（`msvc2022_64`）。两者混用会在编译期出现大量无关错误（例如
+`c++.exe` 编译 MSVC Qt 头文件、`-Woverflow`、限定定义报错），链接也必然失败。
+
+正确配置：
+
+1. `Settings → Build, Execution, Deployment → Toolchains`：
+   添加/选择 **Visual Studio**（本机为 `D:\application\Microsoft Visual Studio\Community2026`），
+   并移到列表第一位（设为默认）。
+2. 切换工具链后 **必须重置 CMake 缓存**：`Tools → CMake → Reset CMake Cache and Reload`，
+   或直接删除 `build/gdcore`（CLion 的预设构建目录），再重新加载 CMake 项目。
+3. 选择预设 `gdcore-release-local`（或 `msvc-release-local`）构建。
+
+命令行等价方式（x64 Native Tools / Developer PowerShell）：
+
+```powershell
+cmake --preset gdcore-release-local
+cmake --build build/gdcore
+```
+
+> CMakeLists 里已加工具链检查：若用非 MSVC 编译器链接 MSVC 版 Qt，配置阶段会直接
+> 报错并提示切换 Visual Studio 工具链，而不是等到编译中途才失败。
+
 ## 6. 已知发布限制
 
 - 无代码签名，SmartScreen 首次运行会提示

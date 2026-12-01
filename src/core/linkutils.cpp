@@ -5,7 +5,7 @@
 #include <QUrlQuery>
 
 namespace LinkUtils {
-QVariantMap LinkUtils::resolve(const QString &url)
+QVariantMap resolve(const QString &url)
 {
     QVariantMap result;
     result.insert(QStringLiteral("action"), QStringLiteral("ignore"));

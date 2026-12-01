@@ -9,7 +9,7 @@ QString fold(const QString &word)
     QString w = word;
     w.replace(QLatin1Char(0x00DF), QStringLiteral("ss")); // ß
     w.replace(QLatin1Char(0x00E6), QStringLiteral("ae")); // æ
-    w.replace(QLatin1Char(0x0153), QStringLiteral("oe")); // œ
+    w.replace(QChar(0x0153), QStringLiteral("oe")); // œ
     const QString d = w.normalized(QString::NormalizationForm_KD);
     QString stripped;
     stripped.reserve(d.size());

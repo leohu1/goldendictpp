@@ -28,7 +28,7 @@ QString foldWord(const QString &word)
     QString w = word;
     w.replace(QLatin1Char(0x00DF), QStringLiteral("ss")); // ß -> ss
     w.replace(QLatin1Char(0x00E6), QStringLiteral("ae")); // æ -> ae
-    w.replace(QLatin1Char(0x0153), QStringLiteral("oe")); // œ -> oe
+    w.replace(QChar(0x0153), QStringLiteral("oe")); // œ -> oe
     const QString d = w.normalized(QString::NormalizationForm_KD);
     QString stripped;
     stripped.reserve(d.size());

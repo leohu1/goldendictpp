@@ -366,3 +366,15 @@ DictLibrary::regexSearch/fuzzySearch）与 UI（LookupController 分组 chip 页
 - P1-4 打包语义包：package.ps1 -WithSemanticModel；实测包 582.6 MB（含 140.2 MB 模型）
 - P1-5 语义词表：常用词典优先 + 均匀采样；400 词索引 高兴/心情很好/happy 首位均「愉快」
 - 翻译：新增「取消」等条目，en_US 未完成 0
+
+## 第十九次复核（P1 验收 + P2 计划细化）
+
+- 验收 P1 全部通过（取消/独立取词/冒烟测试/打包语义包/词表优先词典）
+- 新发现：
+  1. 在线向量接口 mock 端到端验证通过（200 词索引 + 查询，14 次请求含 Bearer 鉴权）
+  2. 真实库 EPWING 样本 `F:/DICT/JAP/.../HONMON.ebz` 未被加载（上游 epwing 已支持，
+     需排查扫描/加载路径）
+  3. 上游另有 zim/slob/aard 支持，但内置 registry 未注册这些 glob
+  4. FTS 结果缺少全局相关度顺序与命中高亮；缓存 191 MB headwords + 306 MB 索引无清理入口
+- P2 计划细化为：P2-1 在线语义生产化 → P2-3 缓存/索引管理 → P2-2 FTS 排序高亮 →
+  P2-4 EPWING/BGL/ZIM/SLOB 格式扩展

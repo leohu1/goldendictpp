@@ -287,3 +287,17 @@ DictLibrary::regexSearch/fuzzySearch）与 UI（LookupController 分组 chip 页
 - 离线向量检索（bge-small-zh ONNX ~95MB / 多语 MiniLM int8 ~113MB + onnxruntime）
   可作为可选模型包 → 第三阶段；fastText 中文 6.7GB 与 OpenHowNet 非商用许可不适合
 - 在线/本地 LLM 仅作可选项，不违背离线默认体验
+
+## 第十三次复核（取词浮窗）
+
+修复「取词窗口有边框」并检查整条取词链路：
+- 根因：ScanPopup.qml 注释行里用了字面量 `\n`，把紧随其后的 `flags:` 赋值整行吞进注释，
+  窗口实际是默认 Qt.Window（带原生标题栏/边框）。改为正常注释换行后
+  `Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus`
+  生效：原生 rect 480x360、无 WS_CAPTION、WS_EX_TOOLWINDOW（不进任务栏、不抢焦点）
+- 视觉：去掉 1px 硬边框，改为两层柔和阴影 + 圆角卡片；头部改用不透明色
+  （透明窗口上 Theme.toolbar 半透明会透出桌面）；底部 12px 圆角补块避免内容方角
+- 定位：新增 AquaApp::scanPopupPlacement()，按“鼠标所在屏幕”水平居中、18% 高度
+  （多显示器正确显示）
+- 功能验证（Win32 枚举 + 屏幕截图）：全局热键 Ctrl+Alt+Q、剪贴板划词（应用在后台、
+  单 token ≤64 字符）、双击 Ctrl+C 取词、鼠标移出自动隐藏、浮窗置顶且不抢焦点均正常

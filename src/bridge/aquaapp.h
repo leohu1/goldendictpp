@@ -68,6 +68,9 @@ public:
 
     Q_INVOKABLE void showSettings();
     Q_INVOKABLE void showScanPopup(const QString &word = QString());
+    // Preferred popup position: horizontally centred on the screen under the
+    // mouse cursor, slightly below the top (multi-monitor friendly).
+    Q_INVOKABLE QVariantMap scanPopupPlacement(int width, int height) const;
 
     // Registers the system-wide hotkey (Ctrl+Alt+D). Returns false when another
     // application already owns it.

@@ -6,7 +6,9 @@
 #include <windows.h>
 #include <QAbstractNativeEventFilter>
 #include <QGuiApplication>
+#include <QScreen>
 #include <QClipboard>
+#include <QCursor>
 #include <QDateTime>
 #include <QRegularExpression>
 #include <QUrl>
@@ -15,11 +17,13 @@
 #include "settingspath.h"
 
 #include <QClipboard>
+#include <QCursor>
 #include <QDateTime>
 #include <QRegularExpression>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QGuiApplication>
+#include <QScreen>
 #include <QWindow>
 
 #ifdef Q_OS_WIN
@@ -306,6 +310,18 @@ void AquaApp::handleDoubleCopy()
 void AquaApp::showSettings()
 {
     emit settingsRequested();
+}
+
+QVariantMap AquaApp::scanPopupPlacement(int width, int height) const
+{
+    QScreen *screen = QGuiApplication::screenAt(QCursor::pos());
+    if (!screen)
+        screen = QGuiApplication::primaryScreen();
+    const QRect geo = screen ? screen->availableGeometry() : QRect(0, 0, 1280, 800);
+    QVariantMap result;
+    result.insert(QStringLiteral("x"), geo.x() + (geo.width() - width) / 2);
+    result.insert(QStringLiteral("y"), geo.y() + qRound(geo.height() * 0.18));
+    return result;
 }
 
 void AquaApp::showScanPopup(const QString &word)

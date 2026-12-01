@@ -378,3 +378,32 @@ DictLibrary::regexSearch/fuzzySearch）与 UI（LookupController 分组 chip 页
   4. FTS 结果缺少全局相关度顺序与命中高亮；缓存 191 MB headwords + 306 MB 索引无清理入口
 - P2 计划细化为：P2-1 在线语义生产化 → P2-3 缓存/索引管理 → P2-2 FTS 排序高亮 →
   P2-4 EPWING/BGL/ZIM/SLOB 格式扩展
+
+## 第二十次复核（添加词典文件夹卡顿分析）
+
+现象：在设置中“添加文件夹”后界面卡顿。用临时计时探针（已撤除）在真实库上实测：
+
+| 场景 | rescan 总耗时 | UI 事件循环最大卡顿 |
+|---|---:|---:|
+| 启动扫描（36 本，含汉典 113 MB） | 17–36 ms | — |
+| 已有 36 本时，添加含 1 本新词典的文件夹 | 79 ms | 80 ms |
+| 已有 36 本时，添加含 20 本新词典的文件夹 | 111 ms | 112 ms |
+| 已有 36 本时，添加含 200 本新词典的文件夹 | 2078 ms | 2081 ms |
+| 空库时添加 F:\DICT（36 本） | 89 ms | 91 ms |
+
+根因：
+1. `DictLibrary::addFolder/removeFolder → rescan()` 同步运行在 UI 线程；rescan 会**重新遍历所有文件夹并重新打开所有词典**
+   （`loadHandle → DictFormats::open → gdcore MDict 打开/解析索引`），UI 冻结时长≈rescan 时长。
+2. 成本随词典数超线性：36 本约 2.1 ms/本，236 本约 8.7 ms/本；词典较多（>100 本）时，
+   每次添加任意文件夹都要重开全部词典 → 秒级卡顿。
+3. 卡顿期间无进度/忙碌反馈（QML 无法刷新），模型 `beginResetModel/endResetModel` 在末尾才提交，视图再延后。
+
+优化方案：
+- A（低风险，收益大）**增量扫描**：`addFolder` 只扫描新文件夹并 `beginInsertRows` 追加；
+  `removeFolder` 只移除对应行；不再重开既有词典。
+- B（根治）**异步扫描**：目录遍历 + `loadHandle` 放 QtConcurrent，后台完成后 UI 线程提交模型，
+  显示“正在扫描 N 本…”并可取消。
+- C（可选）**元数据缓存**：name/format/wordCount 缓存到 settings，先展示列表再后台刷新。
+- D 小优化：QDirIterator 跳过资源目录、批量结束一次性 emit。
+
+工期估计：A 0.5 天；B 1–2 天；C 0.5 天。优先 A → B。

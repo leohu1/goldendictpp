@@ -29,12 +29,83 @@ ApplicationWindow {
     color: Theme.window
     flags: Qt.Window | Qt.FramelessWindowHint
 
+    // A full-text build can take minutes (汉典 ~6 min). Losing it to an accidental
+    // close was the main "indexing is slow" complaint, so confirm the quit.
+    property bool quitConfirmed: false
+    onClosing: function (close) {
+        if (!dictList.ftsIndexing || root.quitConfirmed)
+            return;
+        close.accepted = false;
+        ftsQuitDialog.open();
+    }
+
     // Lightweight toast used by the pronunciation button and other actions.
     property string toastText: ""
     function toast(message) {
         toastText = message;
         toastTimer.restart();
     }
+    Dialog {
+        id: ftsQuitDialog
+        parent: Overlay.overlay
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        title: qsTr("全文索引正在建立")
+        closePolicy: Popup.NoAutoClose
+        width: 440
+        // Suppress the default light header strip; the title is rendered below.
+        header: Item { implicitHeight: 0 }
+
+        background: Rectangle {
+            radius: 12
+            color: Theme.surface1
+            border.width: 1
+            border.color: Theme.separator
+        }
+
+        contentItem: Column {
+            spacing: 14
+            width: ftsQuitDialog.availableWidth
+
+            Text {
+                width: parent.width
+                wrapMode: Text.Wrap
+                font.pixelSize: 15
+                font.weight: Font.DemiBold
+                color: Theme.label
+                text: qsTr("全文索引正在建立")
+            }
+
+            Text {
+                width: parent.width
+                wrapMode: Text.Wrap
+                font.pixelSize: 13
+                lineHeight: 1.4
+                color: Theme.label
+                text: qsTr("现在退出会丢失未完成词典的进度（已完成的词典会保留，下次只补未完成的）。汉典这类大字词典单本可能需要数分钟。")
+            }
+
+            Row {
+                spacing: 8
+                anchors.horizontalCenter: parent.horizontalCenter
+
+                AquaButton {
+                    text: qsTr("继续建立")
+                    primary: true
+                    onClicked: ftsQuitDialog.close()
+                }
+                AquaButton {
+                    text: qsTr("仍然退出")
+                    danger: true
+                    onClicked: {
+                        root.quitConfirmed = true;
+                        Qt.quit();
+                    }
+                }
+            }
+        }
+    }
+
     Timer {
         id: toastTimer
         interval: 2200

@@ -469,7 +469,7 @@ ApplicationWindow {
                                   ? dictList.ftsProgressText
                                   : (dictList.ftsReadyCount >= dictList.ftsTotalCount && dictList.ftsTotalCount > 0)
                                     ? qsTr("已就绪，可在搜索框切到「全文」跨词典检索")
-                                    : qsTr("首次建立较慢（按词典规模从几秒到几分钟），索引会持久保存")
+                                    : qsTr("首次建立较慢：大字词典（如汉典、牛津高阶）单本可能需数分钟，索引体积可达原词典数倍；已完成的词典会保留，中断后只补未完成的")
 
                             AquaButton {
                                 text: dictList.ftsIndexing ? qsTr("取消建立")

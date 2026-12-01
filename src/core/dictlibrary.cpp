@@ -931,9 +931,29 @@ void DictLibrary::buildFullTextIndexes()
     }
 
     const int total = todo.size();
-    // Dictionaries are independent (own Xapian database each), so they can be
-    // indexed in parallel. Default is sequential; AQUA_FTS_WORKERS>1 trades memory
-    // for wall time on big libraries (each worker builds a duplicate dictionary).
+    // Snapshot the per-dictionary workload so the progress text can show elapsed
+    // time and an ETA (article counts are the only progress unit available: the
+    // engine builds each dictionary in one blocking call).
+    struct WorkItem
+    {
+        std::shared_ptr<DictSource> source;
+        QString name;
+        qint64 articles = 0;
+    };
+    QVector<WorkItem> items;
+    items.reserve(total);
+    for (const auto &source : todo) {
+        const int row = indexOfSource(source);
+        WorkItem item;
+        item.source = source;
+        item.name = (row >= 0) ? m_dicts.at(row).name : QString();
+        item.articles = qMax(0, source ? source->wordCount() : 0);
+        items.append(item);
+    }
+    QVector<qint64> remainingArticles(total + 1, 0);
+    for (int i = total - 1; i >= 0; --i)
+        remainingArticles[i] = remainingArticles[i + 1] + items.at(i).articles;
+
     int workers = 1;
     if (qEnvironmentVariableIsSet("AQUA_FTS_WORKERS"))
         workers = qEnvironmentVariableIntValue("AQUA_FTS_WORKERS");
@@ -943,7 +963,7 @@ void DictLibrary::buildFullTextIndexes()
 
     QElapsedTimer started;
     started.start();
-    (void)QtConcurrent::run([this, todo, total, workers, started] {
+    (void)QtConcurrent::run([this, items, total, workers, started, remainingArticles] {
         struct Result
         {
             qint64 elapsedMs = 0;
@@ -951,28 +971,46 @@ void DictLibrary::buildFullTextIndexes()
         };
         QVector<Result> results(total);
         QAtomicInt nextIndex(0);
-        QAtomicInt finishedCount(0);
+        QAtomicInt doneArticles(0);
 
-        const auto worker = [this, &todo, &results, &nextIndex, &finishedCount, total] {
+        const auto formatDuration = [](qint64 ms) -> QString {
+            const qint64 secs = ms / 1000;
+            if (secs >= 60)
+                return QStringLiteral("%1 分 %2 秒").arg(secs / 60).arg(secs % 60);
+            return QStringLiteral("%1 秒").arg(secs);
+        };
+
+        const auto worker = [this, &items, &results, &nextIndex, &doneArticles, total,
+                             started, remainingArticles, formatDuration] {
             for (;;) {
                 const int i = nextIndex.fetchAndAddRelaxed(1);
                 if (i >= total)
                     return;
                 if (m_ftsCancel.loadRelaxed() != 0) {
                     results[i].cancelled = true;
-                    finishedCount.fetchAndAddRelaxed(1);
                     return;
                 }
-                const auto &source = todo.at(i);
-                const int row = indexOfSource(source);
-                const QString name = (row >= 0) ? m_dicts.at(row).name : QString();
+                const WorkItem &item = items.at(i);
+                const qint64 elapsed = started.elapsed();
+                const qint64 done = doneArticles.loadRelaxed();
+                const qint64 remaining = remainingArticles.at(i);
+                const double rate = (elapsed > 0 && done > 0)
+                                        ? double(done) * 1000.0 / double(elapsed)
+                                        : 0.0;
+                QString eta;
+                if (rate > 0.0 && remaining > 0) {
+                    const qint64 etaMs = qint64(double(remaining) * 1000.0 / rate);
+                    eta = QStringLiteral("，预计剩余 %1").arg(formatDuration(etaMs));
+                }
+                const QString progressText =
+                    QStringLiteral("建立全文索引 %1/%2：%3（已用 %4%5）")
+                        .arg(i + 1)
+                        .arg(total)
+                        .arg(item.name, formatDuration(elapsed), eta);
                 QMetaObject::invokeMethod(
                     this,
-                    [this, i, total, name] {
-                        m_ftsProgressText = QStringLiteral("建立全文索引 %1/%2：%3")
-                                                .arg(i + 1)
-                                                .arg(total)
-                                                .arg(name);
+                    [this, progressText] {
+                        m_ftsProgressText = progressText;
                         emit ftsStatusChanged();
                     },
                     Qt::QueuedConnection);
@@ -980,13 +1018,14 @@ void DictLibrary::buildFullTextIndexes()
                 QElapsedTimer dictTimer;
                 dictTimer.start();
                 QString error;
-                source->buildFullTextIndex(&error, &m_ftsCancel);
+                item.source->buildFullTextIndex(&error, &m_ftsCancel);
                 results[i].elapsedMs = dictTimer.elapsed();
                 results[i].cancelled = error == QStringLiteral("已取消");
                 if (!error.isEmpty() && !results[i].cancelled)
-                    qWarning("FTS indexing failed (%s): %s", qUtf8Printable(name),
+                    qWarning("FTS indexing failed (%s): %s", qUtf8Printable(item.name),
                              qUtf8Printable(error));
-                finishedCount.fetchAndAddRelaxed(1);
+                if (!results[i].cancelled && error.isEmpty())
+                    doneArticles.fetchAndAddRelaxed(item.articles);
             }
         };
 

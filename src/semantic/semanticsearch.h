@@ -30,6 +30,9 @@ class SemanticSearch : public QObject
     Q_PROPERTY(bool busy READ busy NOTIFY statusChanged)
     Q_PROPERTY(bool ready READ ready NOTIFY statusChanged)
     Q_PROPERTY(int progress READ progress NOTIFY statusChanged)
+    Q_PROPERTY(bool testing READ testing NOTIFY statusChanged)
+    // Last detailed status/error message (also used by 'test connection').
+    Q_PROPERTY(QString message READ lastMessage NOTIFY statusChanged)
 
 public:
     explicit SemanticSearch(DictLibrary *library, QObject *parent = nullptr);
@@ -55,6 +58,10 @@ public:
     Q_INVOKABLE void buildIndex();
     // Aborts an in-flight build (partial results are discarded).
     Q_INVOKABLE void cancel();
+    // Runs a small embedding request against the configured provider and
+    // reports the result through message/statusText.
+    Q_INVOKABLE void testConnection();
+    bool testing() const;
     int progress() const;
     // Returns the closest words for a natural-language (or single word) query.
     Q_INVOKABLE QStringList search(const QString &text, int max = 30);

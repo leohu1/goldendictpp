@@ -267,6 +267,18 @@ int main(int argc, char *argv[])
         semantic.setApiKey(qEnvironmentVariable("AQUA_SEMANTIC_PASSWORD"));
     if (qEnvironmentVariableIsSet("AQUA_SEMANTIC_PROVIDER"))
         semantic.setProvider(qEnvironmentVariable("AQUA_SEMANTIC_PROVIDER"));
+    if (qEnvironmentVariableIsSet("AQUA_SEMANTIC_TEST")) {
+        semantic.testConnection();
+        QElapsedTimer wait;
+        wait.start();
+        while (semantic.testing() && wait.elapsed() < 90000) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
+            QThread::msleep(50);
+        }
+        fprintf(stdout, "SEMANTIC test -> %s\n", qUtf8Printable(semantic.lastMessage()));
+        fflush(stdout);
+        _exit(0);
+    }
     if (qEnvironmentVariableIsSet("AQUA_SEMANTIC_BUILD")) {
         semantic.buildIndex();
         QElapsedTimer buildTimer;

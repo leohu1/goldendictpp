@@ -19,6 +19,7 @@
 #include <QSet>
 #include <QSettings>
 #include <QTimer>
+#include <QThread>
 #include <QtConcurrent>
 
 #include <cmath>
@@ -692,6 +693,34 @@ public:
     bool embed(const QStringList &texts, QVector<QVector<float>> &out,
                QString *error) override
     {
+        if (!m_endpoint.startsWith(QLatin1String("http://"))
+            && !m_endpoint.startsWith(QLatin1String("https://"))) {
+            if (error)
+                *error = QStringLiteral("接口地址无效（需 http:// 或 https:// 开头）");
+            return false;
+        }
+        QString lastError;
+        for (int attempt = 1; attempt <= 3; ++attempt) {
+            QString attemptError;
+            bool retryable = false;
+            if (embedOnce(texts, out, &attemptError, &retryable))
+                return true;
+            lastError = attemptError;
+            if (!retryable || attempt == 3)
+                break;
+            // Small exponential back-off for transient failures (429/5xx/network).
+            QThread::msleep(300 * attempt);
+        }
+        if (error)
+            *error = lastError;
+        return false;
+    }
+
+private:
+    bool embedOnce(const QStringList &texts, QVector<QVector<float>> &out,
+                   QString *error, bool *retryable)
+    {
+        *retryable = false;
         QJsonObject body;
         body.insert(QStringLiteral("model"), m_model);
         QJsonArray input;
@@ -710,28 +739,69 @@ public:
         timer.setSingleShot(true);
         QObject::connect(&timer, &QTimer::timeout, &loop, &QEventLoop::quit);
         QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-        timer.start(30000);
+        timer.start(20000);
         loop.exec();
-        if (!reply->isFinished()) {
+        const bool timedOut = !reply->isFinished();
+        if (timedOut) {
             reply->abort();
             reply->deleteLater();
+            *retryable = true;
             if (error)
-                *error = QStringLiteral("在线向量接口超时");
+                *error = QStringLiteral("在线向量接口超时（20s）");
             return false;
         }
         const QByteArray response = reply->readAll();
         const QNetworkReply::NetworkError netError = reply->error();
+        const int httpStatus =
+            reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         reply->deleteLater();
-        if (netError != QNetworkReply::NoError) {
+        // HTTP status first: 4xx (except 429) must not be retried; Qt may report
+        // them as a network error ("Host requires authentication" for 401).
+        if (httpStatus >= 400) {
+            *retryable = httpStatus == 429 || httpStatus >= 500;
+            QString reason;
+            switch (httpStatus) {
+            case 401:
+                reason = QStringLiteral("鉴权失败（Key 无效或权限不足）");
+                break;
+            case 403:
+                reason = QStringLiteral("无权限访问该接口/模型");
+                break;
+            case 404:
+                reason = QStringLiteral("接口地址或模型名不存在");
+                break;
+            case 429:
+                reason = QStringLiteral("触发限流，可稍后重试");
+                break;
+            default:
+                reason = *retryable ? QStringLiteral("服务端错误，可重试")
+                                    : QStringLiteral("请求被拒绝");
+                break;
+            }
+            const QString snippet = QString::fromUtf8(response).simplified().left(160);
             if (error)
-                *error = QStringLiteral("在线向量接口错误：%1").arg(netError);
+                *error = QStringLiteral("在线向量接口 HTTP %1：%2%3")
+                             .arg(httpStatus)
+                             .arg(reason)
+                             .arg(snippet.isEmpty() ? QString()
+                                                    : QStringLiteral("（%1）").arg(snippet));
+            return false;
+        }
+        if (netError != QNetworkReply::NoError) {
+            // Transport failures (timeout/connection reset) are worth retrying.
+            *retryable = true;
+            if (error)
+                *error = QStringLiteral("在线向量接口网络错误：%1")
+                             .arg(QString::fromLatin1(reply->errorString().toUtf8()));
             return false;
         }
         const QJsonDocument doc = QJsonDocument::fromJson(response);
         const QJsonArray data = doc.object().value(QStringLiteral("data")).toArray();
         if (data.size() != texts.size()) {
             if (error)
-                *error = QStringLiteral("在线向量返回数量不匹配");
+                *error = QStringLiteral("在线向量返回数量不匹配（期望 %1，实际 %2）")
+                             .arg(texts.size())
+                             .arg(data.size());
             return false;
         }
         out.clear();
@@ -788,6 +858,7 @@ struct SemanticSearch::Impl
     QString status;
     int wordCount = 0;
     bool busy = false;
+    bool testing = false;
     bool indexLoaded = false;
     bool providerAttempted = false;
     QString providerError;
@@ -942,6 +1013,49 @@ void SemanticSearch::cancel()
         return;
     d->cancelFlag.storeRelease(1);
     setStatus(QStringLiteral("正在取消语义索引…"));
+}
+
+bool SemanticSearch::testing() const { return d->testing; }
+
+void SemanticSearch::testConnection()
+{
+    if (d->testing)
+        return;
+    d->testing = true;
+    setStatus(QStringLiteral("正在测试语义接口连接…"));
+    const QString providerName = d->provider;
+    const QString modelDir = d->modelDir;
+    const QString endpoint = d->endpoint;
+    const QString apiKey = d->apiKey;
+    const QString remoteModel = d->remoteModel;
+    QtConcurrent::run([this, providerName, modelDir, endpoint, apiKey, remoteModel] {
+        std::unique_ptr<EmbeddingProvider> provider;
+        if (providerName == QLatin1String("local"))
+            provider = std::make_unique<LocalOnnxProvider>(modelDir);
+        else
+            provider = std::make_unique<RemoteEmbeddingProvider>(endpoint, apiKey,
+                                                                 remoteModel);
+        QString message;
+        if (!provider->isAvailable()) {
+            message = QStringLiteral("连接失败：%1").arg(provider->description());
+        } else {
+            QVector<QVector<float>> vectors;
+            QString error;
+            if (provider->embed({QStringLiteral("test")}, vectors, &error)
+                && !vectors.isEmpty()) {
+                message = QStringLiteral("连接成功：向量 %1 维（%2）")
+                              .arg(vectors.first().size())
+                              .arg(provider->description());
+            } else {
+                message = QStringLiteral("连接失败：%1")
+                              .arg(error.isEmpty() ? QStringLiteral("未知错误") : error);
+            }
+        }
+        QMetaObject::invokeMethod(this, [this, message] {
+            d->testing = false;
+            setStatus(message);
+        }, Qt::QueuedConnection);
+    });
 }
 
 void SemanticSearch::buildIndex()

@@ -12,7 +12,8 @@ All notable changes to GoldenDict++ / Aqua are documented here.
 - **全文检索**（Xapian）：分片并行建立 + `NO_SYNC`，汉典索引 326.6 s → 112.1 s（2.88×）。
 - **单词语法增强**：`re:<正则>` 正则查词、`~<单词>` 模糊查词（词表缓存 + 相似度排序）。
 - **语义搜索**（可选包）：`sem:<一句话或词>`，离线多语 MiniLM ONNX（384 维）+
-  ONNX Runtime 动态加载；支持 OpenAI 兼容在线 `/embeddings` 接口。
+  ONNX Runtime 动态加载；支持 OpenAI 兼容在线 `/embeddings` 接口
+  （超时/重试/HTTP 错误提示 + 设置页「测试连接」）。
 - **取词浮窗**：全局热键、划词自动取词、双击 Ctrl+C、自动隐藏、多屏定位、
   无原生边框、首次显示预热、在主窗口打开。
 - **翻译 / 生词本 / 历史**：离线逐词翻译、收藏与历史持久化。

@@ -431,3 +431,12 @@ DictLibrary::regexSearch/fuzzySearch）与 UI（LookupController 分组 chip 页
 - 待办：P2-3 缓存/索引管理、P2-1 在线语义生产化、P2-2 FTS 排序/高亮、
   P2-4 格式扩展（EPWING 未加载 + zim/slob 注册）；可选 A 增量扫描
 - 详见 docs/plan-review.md 第 11 节
+
+## 第二十三次复核（P2-1 在线语义生产化）
+
+- RemoteEmbeddingProvider 增加 20s 超时、3 次指数退避重试（仅 429/5xx/网络错误）、
+  URL 校验与 HTTP 状态码错误文案（401/403/404/429/5xx）
+- SemanticSearch::testConnection() + 设置页「连接测试」按钮，结果显示在 message
+- mock 验证：正常 1 次请求成功；500×2 重试后成功（3 次）；401 不重试（1 次）并提示
+  鉴权失败；ftp:// 地址立即报错（0 请求）
+- 翻译 0 未完成、ctest 2 项通过

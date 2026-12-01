@@ -871,6 +871,22 @@ ApplicationWindow {
                         }
 
                         SettingsRow {
+                            label: qsTr("连接测试")
+                            hint: semantic.message.length > 0
+                                  ? semantic.message
+                                  : qsTr("用当前提供方发送一条测试请求（离线模型/在线接口均可）")
+
+                            AquaButton {
+                                anchors.right: parent.right
+                                anchors.rightMargin: Metrics.rowPaddingX
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: semantic.testing ? qsTr("测试中…") : qsTr("测试连接")
+                                enabled: !semantic.testing
+                                onClicked: semantic.testConnection()
+                            }
+                        }
+
+                        SettingsRow {
                             label: qsTr("用法")
                             hint: qsTr("在搜索框输入 sem:<一句话或词>，例如 sem:心情很好、sem:walk slowly");
                         }

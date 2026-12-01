@@ -29,6 +29,7 @@ class SemanticSearch : public QObject
     Q_PROPERTY(int wordCount READ wordCount NOTIFY statusChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY statusChanged)
     Q_PROPERTY(bool ready READ ready NOTIFY statusChanged)
+    Q_PROPERTY(int progress READ progress NOTIFY statusChanged)
 
 public:
     explicit SemanticSearch(DictLibrary *library, QObject *parent = nullptr);
@@ -52,6 +53,9 @@ public:
 
     // Build the word/vector index in the background.
     Q_INVOKABLE void buildIndex();
+    // Aborts an in-flight build (partial results are discarded).
+    Q_INVOKABLE void cancel();
+    int progress() const;
     // Returns the closest words for a natural-language (or single word) query.
     Q_INVOKABLE QStringList search(const QString &text, int max = 30);
     // Last detailed status/error message (diagnostics).

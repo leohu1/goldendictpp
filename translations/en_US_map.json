@@ -183,5 +183,6 @@
   "goldendict-ng 引擎（MDX/MDD/StarDict/DSL/XDXF/Dictd）· QtWebEngine 文章渲染": "goldendict-ng engine (MDX/MDD/StarDict/DSL/XDXF/Dictd) · QtWebEngine article rendering",
   "%1 本词典 · %2 词条": "%1 dictionaries · %2 entries",
   "最后扫描：%3": "Last scan: %3",
-  "%1 本词典 · %2 词条\n最后扫描：%3": "%1 dictionaries · %2 entries\nLast scan: %3"
+  "%1 本词典 · %2 词条\n最后扫描：%3": "%1 dictionaries · %2 entries\nLast scan: %3",
+  "取消": "Cancel"
 }

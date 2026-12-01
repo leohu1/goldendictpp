@@ -136,9 +136,14 @@ cmake --build build/gdcore
   首次显示预热（即时出现）、"在主窗口打开"激活主窗口
 - i18n 完整：en_US 翻译 0 条未完成
 
-### 可选语义模型包（不随 zip 分发）
+### 可选语义模型包
+默认 zip **不含**模型；两种方式：
 ```powershell
+# 方式一：单独下载到安装目录
 pwsh -File scripts/download-semantic-model.ps1 -TargetDir "<安装目录>/semantic"
+
+# 方式二：打包时直接集成（包体积 +~140 MB）
+pwsh -File scripts/package.ps1 -WithSemanticModel
 ```
 或在设置 → 语义 中选择模型目录并建立索引（6 万词约 10–15 分钟，CPU）。
 未安装时 `sem:` 查询会提示不可用，其余功能不受影响。

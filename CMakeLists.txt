@@ -195,6 +195,15 @@ if(GDPP_BUILD_TESTS)
     # at the Qt bin directory instead of requiring windeployqt.
     set_tests_properties(normalize PROPERTIES
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${_aqua_qt_bin}")
+    # Headless startup smoke: launches the real application with an isolated
+    # settings file and AQUA_DIAG, asserting that the library diagnostic line is
+    # printed (this exercises exe startup + dictionary library without a UI).
+    add_test(NAME startup_smoke COMMAND goldendictpp)
+    set_tests_properties(startup_smoke PROPERTIES
+        ENVIRONMENT "AQUA_DIAG=1;AQUA_SETTINGS=${CMAKE_CURRENT_BINARY_DIR}/startup-smoke.ini"
+        PASS_REGULAR_EXPRESSION "DIAG dicts=[0-9]+"
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${_aqua_qt_bin}")
+
     add_test(NAME dictionary_smoke COMMAND aqua_dict_test
              "${CMAKE_CURRENT_SOURCE_DIR}/tests/dicts" apple)
     set_tests_properties(dictionary_smoke PROPERTIES

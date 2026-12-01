@@ -6,7 +6,7 @@ import QtQuick.Window
 Window {
     id: pop
 
-    property string word: lookup.currentWord
+    property string word: scanLookup.currentWord
     // Warm-up: the first hotkey used to pay for native-window creation and the
     // first WebEngine load (~600-800 ms). This creates the window off-screen and
     // loads a tiny page once after startup so the first real popup is warm.
@@ -129,7 +129,7 @@ Window {
                     // race); pageTopInset stays as a second line of defence.
                     pageHtml: pop.visible
                               ? (pop.pending ? pop.warmHtml
-                                            : lookup.pageHtmlForInset(12))
+                                            : scanLookup.pageHtmlForInset(12))
                               : (pop.warmed ? pop.warmHtml : "")
                     pageTopInset: 12
                 }
@@ -182,7 +182,7 @@ Window {
 
     function openFor(word) {
         if (word === undefined || word === null || word.length === 0)
-            word = lookup.currentWord;
+            word = scanLookup.currentWord;
         // Nothing to look up (empty selection and no current word): keep the
         // popup closed instead of flashing a blank/welcome card.
         if (word === undefined || word === null || word.length === 0)
@@ -195,11 +195,11 @@ Window {
             pop.x = placement.x;
             pop.y = placement.y;
         }
-        pending = word !== lookup.currentWord;
+        pending = word !== scanLookup.currentWord;
         pop.show();
         pop.raise();
         if (pending) {
-            lookup.submit(word);
+            scanLookup.submit(word);
             pending = false;
         }
     }

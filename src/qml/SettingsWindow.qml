@@ -787,12 +787,19 @@ ApplicationWindow {
                                 anchors.right: parent.right
                                 anchors.rightMargin: Metrics.rowPaddingX
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: semantic.busy ? qsTr("建立中…")
+                                text: semantic.busy ? qsTr("取消")
                                                     : (semantic.ready ? qsTr("重建索引")
                                                                       : qsTr("建立索引"))
-                                primary: true
-                                enabled: !semantic.busy
-                                onClicked: semantic.buildIndex()
+                                primary: !semantic.busy
+                                danger: semantic.busy
+                                enabled: semantic.busy || semantic.modelDir.length > 0
+                                         || semantic.provider === "online"
+                                onClicked: {
+                                    if (semantic.busy)
+                                        semantic.cancel();
+                                    else
+                                        semantic.buildIndex();
+                                }
                             }
                         }
 

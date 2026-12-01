@@ -1318,26 +1318,34 @@ QStringList DictLibrary::semanticVocabulary(int maxTotal) const
 {
     QStringList out;
     QSet<QString> seen;
-    int visible = 0;
-    for (const auto &d : m_dicts)
-        if (d.enabled && d.valid && d.source && visibleInGroup(d))
-            ++visible;
-    // Spread the budget over all dictionaries so the semantic index sees a
-    // representative mix (common Chinese + English headwords), not just the
-    // first dictionary's alphabetically-first entries.
-    const int perDict = qMax(50, maxTotal / qMax(1, visible));
+
+    QVector<const DictHandle *> priority;
+    QVector<const DictHandle *> rest;
     for (const auto &d : m_dicts) {
         if (!d.enabled || !d.valid || !d.source || !visibleInGroup(d))
             continue;
+        const QString name = d.name;
+        // Prefer dictionaries whose headwords are curated common vocabulary;
+        // this improves semantic-search quality without a frequency corpus.
+        const bool common = name.contains(QStringLiteral("现代汉语词典"))
+            || name.contains(QStringLiteral("牛津高阶"))
+            || name.contains(QStringLiteral("新世纪汉英"))
+            || name.contains(QStringLiteral("朗文"))
+            || name.contains(QStringLiteral("柯林斯"))
+            || name.contains(QStringLiteral("剑桥"));
+        (common ? priority : rest).append(&d);
+    }
+
+    auto sampleDict = [&](const DictHandle *d, int cap) {
+        if (!d || cap <= 0 || out.size() >= maxTotal)
+            return;
         QStringList words;
-        // Empty-prefix regex enumeration reuses the headword cache built by the
-        // regex search feature, so the first semantic index build is cheap.
-        if (!d.source->regexHeadwords(QRegularExpression(QStringLiteral(".*")), perDict,
-                                      words))
-            continue;
-        // Sample evenly through each dictionary's (sorted) headword list so the
-        // vector index is not dominated by one alphabetical range.
-        const int step = qMax(1, words.size() / qMax(1, perDict));
+        if (!d->source->regexHeadwords(QRegularExpression(QStringLiteral(".*")), cap,
+                                       words))
+            return;
+        // Sample evenly through the (sorted) headword list so one alphabetical
+        // range cannot dominate the vector index.
+        const int step = qMax(1, words.size() / qMax(1, cap));
         for (int i = 0; i < words.size() && out.size() < maxTotal; i += step) {
             const QString trimmed = words.at(i).trimmed();
             if (trimmed.isEmpty() || trimmed.size() > 30)
@@ -1348,9 +1356,17 @@ QStringList DictLibrary::semanticVocabulary(int maxTotal) const
             seen.insert(key);
             out.append(trimmed);
         }
-        if (out.size() >= maxTotal)
-            return out;
-    }
+    };
+
+    // 70% of the budget for common-vocabulary dictionaries, 30% for the rest.
+    const int priorityBudget = priority.isEmpty() ? maxTotal : int(maxTotal * 0.7);
+    const int restBudget = maxTotal - priorityBudget;
+    const int priorityCap = priority.isEmpty() ? 0 : qMax(50, priorityBudget / priority.size());
+    const int restCap = rest.isEmpty() ? 0 : qMax(50, restBudget / rest.size());
+    for (const DictHandle *d : priority)
+        sampleDict(d, priorityCap);
+    for (const DictHandle *d : rest)
+        sampleDict(d, restCap);
     return out;
 }
 

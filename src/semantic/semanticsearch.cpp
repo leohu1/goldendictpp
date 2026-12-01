@@ -795,6 +795,8 @@ struct SemanticSearch::Impl
     VectorIndex index;
     mutable QMutex mutex;
     int generation = 0;
+    int progress = 0;
+    QAtomicInt cancelFlag{0};
 };
 
 SemanticSearch::SemanticSearch(DictLibrary *library, QObject *parent)
@@ -903,6 +905,7 @@ QString SemanticSearch::statusText() const
 }
 
 int SemanticSearch::wordCount() const { return d->wordCount; }
+int SemanticSearch::progress() const { return d->progress; }
 bool SemanticSearch::busy() const { return d->busy; }
 bool SemanticSearch::ready() const { return d->wordCount > 0; }
 
@@ -933,6 +936,14 @@ void SemanticSearch::saveSetting(const QString &key, const QString &value)
     storeSetting(key, value);
 }
 
+void SemanticSearch::cancel()
+{
+    if (!d->busy)
+        return;
+    d->cancelFlag.storeRelease(1);
+    setStatus(QStringLiteral("正在取消语义索引…"));
+}
+
 void SemanticSearch::buildIndex()
 {
     if (d->busy)
@@ -947,7 +958,10 @@ void SemanticSearch::buildIndex()
         return;
     }
     d->busy = true;
+    d->cancelFlag.storeRelease(0);
+    d->progress = 0;
     setStatus(QStringLiteral("正在准备语义索引…"));
+    emit statusChanged();
     const int generation = ++d->generation;
     const QString providerName = d->provider;
     const QString modelDir = d->modelDir;
@@ -979,6 +993,16 @@ void SemanticSearch::buildIndex()
         const int batchSize = 16;
         QVector<QVector<float>> vectors;
         for (int offset = 0; offset < vocabulary.size(); offset += batchSize) {
+            if (d->cancelFlag.loadAcquire() != 0) {
+                QMetaObject::invokeMethod(this, [this, generation] {
+                    if (generation != d->generation)
+                        return;
+                    d->busy = false;
+                    d->progress = 0;
+                    setStatus(QStringLiteral("已取消建立语义索引"));
+                }, Qt::QueuedConnection);
+                return;
+            }
             const QStringList batch = vocabulary.mid(offset, batchSize);
             QVector<QVector<float>> batchVectors;
             QString error;
@@ -997,7 +1021,9 @@ void SemanticSearch::buildIndex()
             QMetaObject::invokeMethod(this, [this, generation, done, total = vocabulary.size()] {
                 if (generation != d->generation)
                     return;
-                d->status = QStringLiteral("正在建立语义索引 %1/%2…").arg(done).arg(total);
+                d->progress = total > 0 ? int(qint64(done) * 100 / total) : 0;
+                d->status = QStringLiteral("正在建立语义索引 %1/%2（%3%）…")
+                                .arg(done).arg(total).arg(d->progress);
                 emit statusChanged();
             }, Qt::QueuedConnection);
         }
@@ -1043,6 +1069,7 @@ void SemanticSearch::buildIndex()
             if (generation != d->generation)
                 return;
             d->busy = false;
+            d->progress = 100;
             d->index = index;
             d->indexLoaded = true;
             d->wordCount = index.words.size();

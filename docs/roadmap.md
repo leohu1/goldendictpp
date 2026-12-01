@@ -356,3 +356,13 @@ DictLibrary::regexSearch/fuzzySearch）与 UI（LookupController 分组 chip 页
   索引 306 MB
 - 计划：P0 发布前收尾、P1 语义索引进度/取词独立状态/测试覆盖/模型包集成、
   P2 在线语义联调与 P3 词典格式，详见 docs/plan-review.md
+
+## 第十八次复核（P1 全部完成）
+
+- P1-1 语义索引进度/取消：progress 属性、设置页取消按钮、取消丢弃临时结果；
+  AQUA_SEMANTIC_CANCEL_MS 验证（8000 词 1.5s 取消 → 2.2s 完成退出）
+- P1-2 取词独立状态：独立 LookupController（scanLookup），主窗口/浮窗互不影响
+- P1-3 headless 冒烟：ctest 新增 startup_smoke（真实 exe + AQUA_DIAG），2 项测试通过
+- P1-4 打包语义包：package.ps1 -WithSemanticModel；实测包 582.6 MB（含 140.2 MB 模型）
+- P1-5 语义词表：常用词典优先 + 均匀采样；400 词索引 高兴/心情很好/happy 首位均「愉快」
+- 翻译：新增「取消」等条目，en_US 未完成 0

@@ -166,11 +166,15 @@ int main(int argc, char *argv[])
 
     DictLibrary library;
     LookupController lookup(&library, &theme);
+    // The scan popup keeps its own lookup state so selecting a word in
+    // another application does not change the main window's query/history.
+    LookupController scanLookup(&library, &theme);
     HistoryController history;
     FavoritesController favorites;
     SemanticSearch semantic(&library);
     ChipDragHelper chipDrag;
     lookup.setSemanticSearch(&semantic);
+    scanLookup.setSemanticSearch(&semantic);
 
     QObject::connect(&lookup, &LookupController::searched, &history,
                      [&lookup, &history](const QString &word) {
@@ -263,7 +267,15 @@ int main(int argc, char *argv[])
         semantic.setProvider(qEnvironmentVariable("AQUA_SEMANTIC_PROVIDER"));
     if (qEnvironmentVariableIsSet("AQUA_SEMANTIC_BUILD")) {
         semantic.buildIndex();
+        QElapsedTimer buildTimer;
+        buildTimer.start();
+        const int cancelAfterMs = qEnvironmentVariableIntValue("AQUA_SEMANTIC_CANCEL_MS");
+        bool cancelRequested = false;
         while (semantic.busy()) {
+            if (cancelAfterMs > 0 && !cancelRequested && buildTimer.elapsed() >= cancelAfterMs) {
+                semantic.cancel();
+                cancelRequested = true;
+            }
             QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
             QThread::msleep(50);
         }
@@ -532,6 +544,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("Theme"), &theme);
     engine.rootContext()->setContextProperty(QStringLiteral("aqua"), &meta);
     engine.rootContext()->setContextProperty(QStringLiteral("lookup"), &lookup);
+    engine.rootContext()->setContextProperty(QStringLiteral("scanLookup"), &scanLookup);
     engine.rootContext()->setContextProperty(QStringLiteral("dictList"), &library);
     engine.rootContext()->setContextProperty(QStringLiteral("chipDrag"), &chipDrag);
     // AQUA_PAGE=favorites|history : open that page on startup (test hook).
@@ -665,8 +678,10 @@ int main(int argc, char *argv[])
 
         if (targetTitle == QStringLiteral("Aqua 设置"))
             meta.showSettings();
-        else if (targetTitle == QStringLiteral("Aqua 取词"))
-            meta.showScanPopup(lookup.currentWord());
+        else if (targetTitle == QStringLiteral("Aqua 取词")) {
+            scanLookup.submit(lookup.currentWord());
+            meta.showScanPopup();
+        }
 
         const int settleMs = (smoke ? 5200 : 1600) + (targetTitle.isEmpty() ? 0 : 1500);
         QTimer::singleShot(settleMs, &app, [&app, mainWindow, shotPath, targetTitle, smoke] {

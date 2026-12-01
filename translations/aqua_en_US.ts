@@ -308,7 +308,7 @@
     </message>
     <message>
       <location filename="../src/qml/SettingsWindow.qml" line="23" />
-      <location filename="../src/qml/SettingsWindow.qml" line="863" />
+      <location filename="../src/qml/SettingsWindow.qml" line="870" />
       <source>关于</source>
       <translation>About</translation>
     </message>
@@ -746,11 +746,6 @@
       <translation>Semantic index</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="790" />
-      <source>建立中…</source>
-      <translation>Building…</translation>
-    </message>
-    <message>
       <location filename="../src/qml/SettingsWindow.qml" line="791" />
       <source>重建索引</source>
       <translation>Rebuild index</translation>
@@ -761,144 +756,149 @@
       <translation>Build index</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="800" />
+      <location filename="../src/qml/SettingsWindow.qml" line="807" />
       <source>接口地址</source>
       <translation>Endpoint</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="801" />
+      <location filename="../src/qml/SettingsWindow.qml" line="808" />
       <source>OpenAI 兼容 /embeddings 接口；其他向量服务可在此填入</source>
       <translation>OpenAI-compatible /embeddings endpoint; other vector services can be entered here</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="817" />
+      <location filename="../src/qml/SettingsWindow.qml" line="824" />
       <source>API Key</source>
       <translation>API Key</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="818" />
+      <location filename="../src/qml/SettingsWindow.qml" line="825" />
       <source>保存在本地 settings.ini；请勿在共享电脑上填写</source>
       <translation>Stored in local settings.ini; avoid on shared machines</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="835" />
+      <location filename="../src/qml/SettingsWindow.qml" line="842" />
       <source>在线模型名</source>
       <translation>Online model</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="836" />
+      <location filename="../src/qml/SettingsWindow.qml" line="843" />
       <source>服务端的 embedding 模型 id</source>
       <translation>Server-side embedding model id</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="852" />
+      <location filename="../src/qml/SettingsWindow.qml" line="859" />
       <source>用法</source>
       <translation>Usage</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="853" />
+      <location filename="../src/qml/SettingsWindow.qml" line="860" />
       <source>在搜索框输入 sem:&lt;一句话或词&gt;，例如 sem:心情很好、sem:walk slowly</source>
       <translation>Type sem:&lt;sentence or word&gt; in the search box, e.g. sem:happy or sem:walk slowly</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="866" />
+      <location filename="../src/qml/SettingsWindow.qml" line="873" />
       <source>GoldenDict++ · Aqua</source>
       <translation>GoldenDict++ · Aqua</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="867" />
+      <location filename="../src/qml/SettingsWindow.qml" line="874" />
       <source>Apple 设计语言的词典外壳，方案 B（QML 外壳 + C++ 引擎）</source>
       <translation>A dictionary shell in Apple’s design language, plan B (QML shell + C++ engine)</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="870" />
+      <location filename="../src/qml/SettingsWindow.qml" line="877" />
       <source>版本</source>
       <translation>Version</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="871" />
+      <location filename="../src/qml/SettingsWindow.qml" line="878" />
       <source>构建</source>
       <translation>build</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="872" />
+      <location filename="../src/qml/SettingsWindow.qml" line="879" />
       <source>Qt</source>
       <translation>Qt</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="874" />
+      <location filename="../src/qml/SettingsWindow.qml" line="881" />
       <source>词典</source>
       <translation>Dictionaries</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="875" />
+      <location filename="../src/qml/SettingsWindow.qml" line="882" />
       <source>%1 本 · %2 词条 · %3 个文件夹</source>
       <translation>%1 dictionaries · %2 entries · %3 folders</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="880" />
+      <location filename="../src/qml/SettingsWindow.qml" line="887" />
       <source>引擎</source>
       <translation>Engine</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="881" />
+      <location filename="../src/qml/SettingsWindow.qml" line="888" />
       <source>goldendict-ng 引擎（MDX/MDD/StarDict/DSL/XDXF/Dictd）· QtWebEngine 文章渲染</source>
       <translation>goldendict-ng engine (MDX/MDD/StarDict/DSL/XDXF/Dictd) · QtWebEngine article rendering</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="884" />
+      <location filename="../src/qml/SettingsWindow.qml" line="891" />
       <source>数据目录</source>
       <translation>Data folder</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="1030" />
+      <location filename="../src/qml/SettingsWindow.qml" line="1037" />
       <source>%1 本</source>
       <translation>%1</translation>
     </message>
     <message>
       <location filename="../src/qml/SettingsWindow.qml" line="774" />
-      <location filename="../src/qml/SettingsWindow.qml" line="1044" />
+      <location filename="../src/qml/SettingsWindow.qml" line="1051" />
       <source>打开</source>
       <translation>Open</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="1048" />
+      <location filename="../src/qml/SettingsWindow.qml" line="790" />
+      <source>取消</source>
+      <translation>Cancel</translation>
+    </message>
+    <message>
+      <location filename="../src/qml/SettingsWindow.qml" line="1055" />
       <source>移除</source>
       <translation>Remove</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="1092" />
+      <location filename="../src/qml/SettingsWindow.qml" line="1099" />
       <source>%1 词 · %2</source>
       <translation>%1 words · %2</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="1116" />
+      <location filename="../src/qml/SettingsWindow.qml" line="1123" />
       <source>打开所在文件夹</source>
       <translation>Open containing folder</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="1230" />
-      <location filename="../src/qml/SettingsWindow.qml" line="1306" />
+      <location filename="../src/qml/SettingsWindow.qml" line="1237" />
+      <location filename="../src/qml/SettingsWindow.qml" line="1313" />
       <source>按下新的组合键…</source>
       <translation>Press the new shortcut…</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="1277" />
+      <location filename="../src/qml/SettingsWindow.qml" line="1284" />
       <source>请至少包含一个修饰键（Ctrl/Alt/Shift/Win）</source>
       <translation>Include at least one modifier (Ctrl/Alt/Shift/Win)</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="1284" />
+      <location filename="../src/qml/SettingsWindow.qml" line="1291" />
       <source>%1 无效或已被占用</source>
       <translation>%1 is invalid or already taken</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="1294" />
+      <location filename="../src/qml/SettingsWindow.qml" line="1301" />
       <source>设置全局热键</source>
       <translation>Set global hotkey</translation>
     </message>
     <message>
-      <location filename="../src/qml/SettingsWindow.qml" line="1300" />
+      <location filename="../src/qml/SettingsWindow.qml" line="1307" />
       <source>当前：%1</source>
       <translation>Current: %1</translation>
     </message>

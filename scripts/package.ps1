@@ -13,7 +13,10 @@ param(
     [switch]$SkipZip,
     [switch]$SkipInstall,
     # Keep the installer-style <target>/bin layout instead of flattening.
-    [switch]$Nested
+    [switch]$Nested,
+    # Bundle the optional semantic model (MiniLM ONNX + ONNX Runtime, ~130 MB).
+    # Uses build/semantic-pkg when present, otherwise downloads it.
+    [switch]$WithSemanticModel
 )
 
 $ErrorActionPreference = "Stop"
@@ -65,6 +68,24 @@ foreach ($dll in $runtimeDlls) {
 if (Test-Path (Join-Path $buildPath "opencc")) {
     Copy-Item (Join-Path $buildPath "opencc") (Join-Path $exeDir "opencc") -Recurse -Force
 }
+if ($WithSemanticModel) {
+    $semanticSrc = Join-Path $root "build\semantic-pkg"
+    $semanticDst = Join-Path $exeDir "semantic"
+    if (-not (Test-Path (Join-Path $semanticSrc "model_quantized.onnx"))) {
+        Write-Host "semantic package not found in build/semantic-pkg; downloading..."
+        & (Join-Path $root "scripts\download-semantic-model.ps1") -TargetDir $semanticDst
+        if ($LASTEXITCODE -ne 0) { throw "semantic model download failed" }
+    } else {
+        New-Item -ItemType Directory -Path $semanticDst -Force | Out-Null
+        foreach ($file in @("model_quantized.onnx", "tokenizer.json", "config.json",
+                            "tokenizer_config.json", "onnxruntime.dll")) {
+            Copy-Item (Join-Path $semanticSrc $file) $semanticDst -Force
+        }
+        $size = (Get-ChildItem $semanticDst -File | Measure-Object Length -Sum).Sum
+        Write-Host ("semantic package bundled: {0:N1} MB" -f ($size / 1MB))
+    }
+}
+
 foreach ($doc in @("README.md", "LICENSE")) {
     $src = Join-Path $root $doc
     if (Test-Path $src) { Copy-Item $src $target -Force }

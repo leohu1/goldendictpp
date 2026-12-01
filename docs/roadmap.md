@@ -407,3 +407,17 @@ DictLibrary::regexSearch/fuzzySearch）与 UI（LookupController 分组 chip 页
 - D 小优化：QDirIterator 跳过资源目录、批量结束一次性 emit。
 
 工期估计：A 0.5 天；B 1–2 天；C 0.5 天。优先 A → B。
+
+## 第二十一次复核（词典扫描异步化，方案 B 已实现）
+
+- `DictLibrary` 新增 `scanning` / `scanStatus` 属性、`rescanAsync()`、`cancelScan()`：
+  - 添加/移除文件夹、设置页「重新扫描」均改为后台扫描（QtConcurrent），
+    扫描完成在 UI 线程一次性提交模型；扫描期间请求合并（pending）
+  - 扫描进度按每 8 本更新（“正在扫描词典 N 本…”），设置页显示进度行并可取消
+  - 启动首次扫描仍保持同步（17–36 ms，保证首屏与测试钩子确定性）
+- 实测（已有 36 本，UI 中异步添加含 200 本新词典的文件夹）：
+  - UI 冻结：**2081 ms → 12 ms**（addFolder 调用本身 11.9 ms）
+  - 后台扫描+提交：306 ms（热缓存；冷缓存约 2 s 但不再阻塞 UI）
+  - 扫描完成后词典数 236，异步加载的词典查询正常（apple → 4 个 section）
+  - 取消扫描（50 ms 后取消）：保留原 36 本、状态“已取消词典扫描”
+- 设置页新增“词典扫描”进度行 + 「取消扫描」按钮；新增字符串翻译完成（0 unfinished）

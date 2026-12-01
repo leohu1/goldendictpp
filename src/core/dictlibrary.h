@@ -41,6 +41,9 @@ class DictLibrary : public QAbstractListModel
     Q_PROPERTY(QString ftsProgressText READ ftsProgressText NOTIFY ftsStatusChanged)
     Q_PROPERTY(QStringList groupNames READ groupNames NOTIFY groupsChanged)
     Q_PROPERTY(QString activeGroup READ activeGroup WRITE setActiveGroup NOTIFY activeGroupChanged)
+    // Background dictionary scan (add/remove folder no longer blocks the UI).
+    Q_PROPERTY(bool scanning READ scanning NOTIFY scanningChanged)
+    Q_PROPERTY(QString scanStatus READ scanStatus NOTIFY scanningChanged)
 
 public:
     enum Roles {
@@ -74,6 +77,12 @@ public:
     Q_INVOKABLE void removeFolder(const QString &path);
     Q_INVOKABLE void removeFolderAt(int index);
     Q_INVOKABLE void rescan();
+    // Starts the folder scan on a worker thread; progress via scanning/
+    // scanStatus. A request during a running scan is coalesced.
+    Q_INVOKABLE void rescanAsync();
+    Q_INVOKABLE void cancelScan();
+    bool scanning() const { return m_scanning; }
+    QString scanStatus() const { return m_scanStatus; }
     Q_INVOKABLE void toggle(int row);
     Q_INVOKABLE void setEnabled(int row, bool enabled);
     Q_INVOKABLE void setAllEnabled(bool enabled);
@@ -174,6 +183,7 @@ signals:
     void ftsStatusChanged();
     void groupsChanged();
     void activeGroupChanged();
+    void scanningChanged();
     void countChanged();
     // Emitted once when the endpoint volume is too low to hear 0.5 s audio.
     void audioVolumeWarning(const QString &message);
@@ -220,6 +230,8 @@ private:
     };
 
     bool loadHandle(DictHandle &handle, QStringList *errors);
+    void commitScanResult(QVector<DictHandle> loaded, const QStringList &errors,
+                          int generation);
     int indexOfSource(const std::shared_ptr<DictSource> &source) const;
     bool visibleInGroup(const DictHandle &handle) const;
     void applySavedOrder();
@@ -232,4 +244,9 @@ private:
     int m_revision = 0;
     QDateTime m_lastScan;
     QSettings m_settings{aquaSettingsPath(), QSettings::IniFormat};
+    QAtomicInt m_scanCancel;
+    QAtomicInt m_scanPending;
+    bool m_scanning = false;
+    QString m_scanStatus;
+    int m_scanGeneration = 0;
 };

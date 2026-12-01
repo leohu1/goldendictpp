@@ -430,7 +430,7 @@ ApplicationWindow {
                                 }
                                 AquaButton {
                                     text: qsTr("重新扫描")
-                                    onClicked: dictList.rescan()
+                                    onClicked: dictList.rescanAsync()
                                 }
                             }
                         }
@@ -492,6 +492,21 @@ ApplicationWindow {
                                     else
                                         dictList.buildFullTextIndexes();
                                 }
+                            }
+                        }
+
+                        SettingsRow {
+                            label: qsTr("词典扫描")
+                            hint: dictList.scanStatus
+                            visible: dictList.scanning
+
+                            AquaButton {
+                                anchors.right: parent.right
+                                anchors.rightMargin: Metrics.rowPaddingX
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: qsTr("取消扫描")
+                                danger: true
+                                onClicked: dictList.cancelScan()
                             }
                         }
 

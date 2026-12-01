@@ -5,6 +5,7 @@
 #include <QThread>
 #include <QElapsedTimer>
 #include <QTimer>
+#include <QSharedPointer>
 #include <QDir>
 #include <QFile>
 #include <QImage>
@@ -15,6 +16,7 @@
 #include <QStandardPaths>
 #include <QTextStream>
 #include <QTimer>
+#include <QSharedPointer>
 
 #include "bridge/aquaapp.h"
 #include "bridge/chipdraghelper.h"
@@ -361,6 +363,69 @@ int main(int argc, char *argv[])
     // so the FolderDialog code path can be verified headlessly.
     if (qEnvironmentVariableIsSet("AQUA_TEST_ADD_FOLDER")) {
         library.addFolder(qEnvironmentVariable("AQUA_TEST_ADD_FOLDER"));
+        // The scan now runs on a worker thread; wait for it so tests/hooks that
+        // run right after the add still see the final dictionary list.
+        QElapsedTimer wait;
+        wait.start();
+        while (library.scanning() && wait.elapsed() < 120000) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            QThread::msleep(20);
+        }
+        fprintf(stdout, "ADD_FOLDER done dicts=%d status=<%s> %.0f ms\n",
+                library.totalCount(), qUtf8Printable(library.scanStatus()),
+                double(wait.elapsed()));
+        fflush(stdout);
+        // Verify dictionaries loaded on the worker thread are usable afterwards.
+        if (qEnvironmentVariableIsSet("AQUA_TEST_ADD_FOLDER_QUERY")) {
+            const QString word = qEnvironmentVariable("AQUA_TEST_ADD_FOLDER_QUERY");
+            const QVector<ArticleSection> sections = library.lookup(word);
+            fprintf(stdout, "ADD_FOLDER query <%s> sections=%lld first=<%s>\n",
+                    qUtf8Printable(word), (long long)sections.size(),
+                    sections.isEmpty() ? "" : qUtf8Printable(sections.first().dictName));
+            fflush(stdout);
+        }
+    }
+    // AQUA_TEST_ADD_FOLDER_UI=<path> : add a folder after the UI is up and report
+    // how long the UI thread was blocked (should now be ~0 with async scanning).
+    if (qEnvironmentVariableIsSet("AQUA_TEST_ADD_FOLDER_UI")) {
+        const QString folder = qEnvironmentVariable("AQUA_TEST_ADD_FOLDER_UI");
+        QTimer::singleShot(3000, &library, [&library, folder] {
+            struct Prof { QElapsedTimer gap; QTimer probe; qint64 maxGapMs = 0; };
+            auto prof = QSharedPointer<Prof>::create();
+            prof->gap.start();
+            prof->probe.setInterval(10);
+            QObject::connect(&prof->probe, &QTimer::timeout, [prof] {
+                const qint64 now = prof->gap.restart();
+                if (now > prof->maxGapMs)
+                    prof->maxGapMs = now;
+            });
+            prof->probe.start();
+            QElapsedTimer add;
+            add.start();
+            library.addFolder(folder);
+            const double addMs = double(add.nsecsElapsed()) / 1e6;
+            if (qEnvironmentVariableIsSet("AQUA_TEST_CANCEL_SCAN_MS")) {
+                const int cancelMs = qEnvironmentVariableIntValue("AQUA_TEST_CANCEL_SCAN_MS");
+                QTimer::singleShot(cancelMs, &library, [&library] {
+                    library.cancelScan();
+                });
+            }
+            QElapsedTimer total;
+            total.start();
+            QTimer *poll = new QTimer(&library);
+            poll->setInterval(100);
+            QObject::connect(poll, &QTimer::timeout, [&library, prof, addMs, total, folder, poll] {
+                if (library.scanning() && total.elapsed() < 60000)
+                    return;
+                poll->stop();
+                fprintf(stderr,
+                        "[uiprof] addFolder(ui) %.1f ms, max gap %.0f ms, scan+commit %.0f ms, dicts=%d\n",
+                        addMs, double(prof->maxGapMs), double(total.elapsed()),
+                        library.totalCount());
+                fflush(stderr);
+            });
+            poll->start();
+        });
     }
 
     // AQUA_DICTBAR="collapsed,expanded" : set dictionary-bar heights (test hook).

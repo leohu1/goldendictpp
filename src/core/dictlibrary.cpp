@@ -460,7 +460,7 @@ void DictLibrary::addFolder(const QString &path)
     }
     m_folders << clean;
     persist();
-    rescan();
+    rescanAsync();
 }
 
 void DictLibrary::removeFolder(const QString &path)
@@ -470,7 +470,7 @@ void DictLibrary::removeFolder(const QString &path)
         return;
     m_folders.removeAll(clean);
     persist();
-    rescan();
+    rescanAsync();
 }
 
 void DictLibrary::removeFolderAt(int index)
@@ -518,6 +518,107 @@ void DictLibrary::rescan()
     m_lastScan = QDateTime::currentDateTime();
     bumpRevision();
     emit countChanged();
+}
+
+void DictLibrary::rescanAsync()
+{
+    if (m_scanning) {
+        m_scanPending.storeRelease(1);
+        return;
+    }
+    m_scanning = true;
+    m_scanCancel.storeRelease(0);
+    m_scanStatus = QStringLiteral("正在扫描词典…");
+    emit scanningChanged();
+    const int generation = ++m_scanGeneration;
+    const QStringList folders = m_folders;
+    const QStringList disabled =
+        m_settings.value(QStringLiteral("disabledDicts")).toStringList();
+
+    QtConcurrent::run([this, folders, disabled, generation] {
+        QVector<DictHandle> loaded;
+        QStringList errors;
+        int found = 0;
+        for (const QString &folder : folders) {
+            if (m_scanCancel.loadAcquire() != 0)
+                break;
+            if (!QDir(folder).exists())
+                continue;
+            QDirIterator it(folder, DictFormats::fileGlobs(), QDir::Files,
+                            QDirIterator::Subdirectories);
+            while (it.hasNext()) {
+                if (m_scanCancel.loadAcquire() != 0)
+                    break;
+                DictHandle handle;
+                handle.ifoPath = it.next();
+                handle.fileSize = QFileInfo(handle.ifoPath).size();
+                handle.enabled = !disabled.contains(handle.ifoPath);
+                QStringList error;
+                if (!loadHandle(handle, &error)) {
+                    errors << QStringLiteral("%1: %2")
+                                  .arg(QFileInfo(handle.ifoPath).fileName(),
+                                       error.join(QStringLiteral("; ")));
+                    continue;
+                }
+                loaded.append(handle);
+                ++found;
+                if (found % 8 == 0) {
+                    const int progress = found;
+                    QMetaObject::invokeMethod(this, [this, generation, progress] {
+                        if (generation != m_scanGeneration)
+                            return;
+                        m_scanStatus = QStringLiteral("正在扫描词典 %1 本…").arg(progress);
+                        emit scanningChanged();
+                    }, Qt::QueuedConnection);
+                }
+            }
+        }
+        const bool cancelled = m_scanCancel.loadAcquire() != 0;
+        QMetaObject::invokeMethod(this, [this, loaded, errors, cancelled, generation]() mutable {
+            if (generation != m_scanGeneration)
+                return;
+            if (cancelled) {
+                m_scanning = false;
+                m_scanStatus = QStringLiteral("已取消词典扫描");
+                emit scanningChanged();
+                return;
+            }
+            commitScanResult(std::move(loaded), errors, generation);
+        }, Qt::QueuedConnection);
+    });
+}
+
+void DictLibrary::commitScanResult(QVector<DictHandle> loaded, const QStringList &errors,
+                                  int generation)
+{
+    if (generation != m_scanGeneration)
+        return;
+    int enabledIdx = 0;
+    for (auto &d : loaded)
+        d.colorKey = d.enabled ? colorForIndex(enabledIdx++) : QStringLiteral("label3");
+    beginResetModel();
+    m_dicts = std::move(loaded);
+    m_lastError = errors.join(QStringLiteral("\n"));
+    endResetModel();
+    m_lastScan = QDateTime::currentDateTime();
+    m_scanning = false;
+    m_scanStatus.clear();
+    emit scanningChanged();
+    bumpRevision();
+    emit countChanged();
+    if (m_scanPending.loadAcquire() != 0) {
+        m_scanPending.storeRelease(0);
+        rescanAsync();
+    }
+}
+
+void DictLibrary::cancelScan()
+{
+    if (!m_scanning)
+        return;
+    m_scanCancel.storeRelease(1);
+    m_scanStatus = QStringLiteral("正在取消词典扫描…");
+    emit scanningChanged();
 }
 
 bool DictLibrary::loadHandle(DictHandle &handle, QStringList *errors)

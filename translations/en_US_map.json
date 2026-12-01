@@ -184,5 +184,11 @@
   "%1 本词典 · %2 词条": "%1 dictionaries · %2 entries",
   "最后扫描：%3": "Last scan: %3",
   "%1 本词典 · %2 词条\n最后扫描：%3": "%1 dictionaries · %2 entries\nLast scan: %3",
-  "取消": "Cancel"
+  "取消": "Cancel",
+  "词典扫描": "Dictionary scan",
+  "正在扫描词典…": "Scanning dictionaries…",
+  "正在扫描词典 %1 本…": "Scanning dictionaries (%1 found)…",
+  "已取消词典扫描": "Dictionary scan cancelled",
+  "正在取消词典扫描…": "Cancelling dictionary scan…",
+  "取消扫描": "Cancel scan"
 }

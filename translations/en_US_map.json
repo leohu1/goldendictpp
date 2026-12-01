@@ -140,5 +140,6 @@
   "生词本": "Vocabulary",
   "资料库": "Library",
   "分组": "Groups",
-  "%1 本词典 · 索引 1.8 GB\n最后扫描：今天 09:41": "%1 dictionaries · index 1.8 GB\nLast scan: today 09:41"
+  "%1 本词典 · 索引 1.8 GB\n最后扫描：今天 09:41": "%1 dictionaries · index 1.8 GB\nLast scan: today 09:41",
+  "查词 · re: 正则 · ~ 模糊": "Search · re: regex · ~ fuzzy"
 }

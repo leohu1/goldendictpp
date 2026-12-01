@@ -97,6 +97,26 @@ void LookupController::submit(const QString &word)
         return;
     }
 
+    // Headword query syntax: "re:<pattern>" / "regex:<pattern>" for regular
+    // expressions, "~<word>" / "fuzzy:<word>" for typo-tolerant matching.
+    int queryKind = 0;
+    QString headwordQuery = trimmed;
+    if (trimmed.startsWith(QLatin1String("regex:"), Qt::CaseInsensitive)) {
+        queryKind = 1;
+        headwordQuery = trimmed.mid(6).trimmed();
+    } else if (trimmed.startsWith(QLatin1String("re:"), Qt::CaseInsensitive)) {
+        queryKind = 1;
+        headwordQuery = trimmed.mid(3).trimmed();
+    } else if (trimmed.startsWith(QLatin1String("fuzzy:"), Qt::CaseInsensitive)) {
+        queryKind = 2;
+        headwordQuery = trimmed.mid(6).trimmed();
+    } else if (trimmed.startsWith(QLatin1Char('~'))) {
+        queryKind = 2;
+        headwordQuery = trimmed.mid(1).trimmed();
+    }
+    m_queryKind = queryKind;
+    m_headwordQuery = headwordQuery;
+
     // User-driven navigation: remember where we came from.
     if (!m_currentWord.isEmpty() && m_currentWord != trimmed)
         m_backStack.append(m_currentWord);
@@ -187,6 +207,10 @@ void LookupController::buildPage()
         buildTranslationPage();
         return;
     }
+    if (m_queryKind != 0) {
+        buildHeadwordQueryPage();
+        return;
+    }
     m_sectionNames.clear();
     QVector<ArticleSection> sections;
     if (!m_currentWord.isEmpty() && m_library)
@@ -217,6 +241,8 @@ void LookupController::submitWord(const QString &word)
     const QString trimmed = word.trimmed();
     if (trimmed.isEmpty())
         return;
+    m_queryKind = 0;
+    m_headwordQuery.clear();
     if (m_mode != 0)
         setMode(0);
     submit(trimmed);
@@ -271,6 +297,28 @@ void LookupController::renderFullTextResults(const QString &word)
     QVector<ArticleSection> sections;
     const QVariantList &groups = m_ftsResults;
 
+    sections = chipsSections(groups);
+    for (const auto &section : sections)
+        m_sectionNames.append(section.dictName);
+
+    const bool dark = m_theme ? m_theme->dark() : false;
+    QString hint;
+    if (word.isEmpty()) {
+        hint = QStringLiteral("输入要全文检索的词，按 Enter 搜索。");
+    } else if (m_library && m_library->ftsReadyCount() == 0) {
+        hint = QStringLiteral("尚未建立全文索引。打开 设置 → 词典库 → 全文索引，"
+                              "点「建立全文索引」后即可跨词典全文检索。");
+    } else if (sections.isEmpty()) {
+        hint = QStringLiteral("已建立索引的词典中没有命中；试试其他关键词，"
+                              "或为更多词典建立全文索引。");
+    }
+    m_html = ArticleHtml::buildPage(word, sections, dark, hint, m_topInset, m_bottomInset);
+    emit pageHtmlChanged();
+}
+
+QVector<ArticleSection> LookupController::chipsSections(const QVariantList &groups) const
+{
+    QVector<ArticleSection> sections;
     for (const QVariant &item : groups) {
         const QVariantMap group = item.toMap();
         const QStringList words = group.value(QStringLiteral("words")).toStringList();
@@ -288,21 +336,46 @@ void LookupController::renderFullTextResults(const QString &word)
         html += QStringLiteral("</div>");
         section.html = ArticleHtml::rewriteCustomLinks(html);
         sections.append(section);
-        m_sectionNames.append(section.dictName);
+    }
+    return sections;
+}
+
+void LookupController::buildHeadwordQueryPage()
+{
+    m_sectionNames.clear();
+    const bool dark = m_theme ? m_theme->dark() : false;
+    const QString query = m_headwordQuery.trimmed();
+    QVector<ArticleSection> sections;
+    QString hint;
+
+    const bool regexMode = (m_queryKind == 1);
+    if (query.isEmpty()) {
+        hint = regexMode
+            ? QStringLiteral("正则查词：在搜索框输入 re:<表达式>，例如 re:^ab.* 或 re:.*ing$。")
+            : QStringLiteral("模糊查词：在搜索框输入 ~<单词>，例如 ~aple（可纠正拼写错误）。");
+    } else if (!m_library || !m_library->hasDicts()) {
+        hint = QStringLiteral("尚未添加词典，无法查词。");
+    } else if (regexMode) {
+        const QRegularExpression re(query, QRegularExpression::CaseInsensitiveOption);
+        if (!re.isValid()) {
+            hint = QStringLiteral("正则表达式无效：%1").arg(re.errorString());
+        } else {
+            const QVariantList groups = m_library->regexSearch(query, 40);
+            sections = chipsSections(groups);
+            if (sections.isEmpty())
+                hint = QStringLiteral("没有词条匹配该正则。示例：re:^ab.*、re:.*tion$、re:^[a-c].*");
+        }
+    } else {
+        const QVariantList groups = m_library->fuzzySearch(query, 20);
+        sections = chipsSections(groups);
+        if (sections.isEmpty())
+            hint = QStringLiteral("没有找到相近的词条；试试更短的词，或检查拼写。");
     }
 
-    const bool dark = m_theme ? m_theme->dark() : false;
-    QString hint;
-    if (word.isEmpty()) {
-        hint = QStringLiteral("输入要全文检索的词，按 Enter 搜索。");
-    } else if (m_library && m_library->ftsReadyCount() == 0) {
-        hint = QStringLiteral("尚未建立全文索引。打开 设置 → 词典库 → 全文索引，"
-                              "点「建立全文索引」后即可跨词典全文检索。");
-    } else if (sections.isEmpty()) {
-        hint = QStringLiteral("已建立索引的词典中没有命中；试试其他关键词，"
-                              "或为更多词典建立全文索引。");
-    }
-    m_html = ArticleHtml::buildPage(word, sections, dark, hint, m_topInset, m_bottomInset);
+    for (const auto &section : sections)
+        m_sectionNames.append(section.dictName);
+    m_html = ArticleHtml::buildPage(m_currentWord, sections, dark, hint, m_topInset,
+                                    m_bottomInset);
     emit pageHtmlChanged();
 }
 

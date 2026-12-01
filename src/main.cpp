@@ -3,6 +3,7 @@
 #include <QTranslator>
 #include <QEventLoop>
 #include <QThread>
+#include <QElapsedTimer>
 #include <QTimer>
 #include <QDir>
 #include <QFile>
@@ -242,6 +243,45 @@ int main(int argc, char *argv[])
                 qUtf8Printable(url), qUtf8Printable(r.value(QStringLiteral("action")).toString()),
                 qUtf8Printable(r.value(QStringLiteral("word")).toString()),
                 qUtf8Printable(r.value(QStringLiteral("anchor")).toString()));
+        fflush(stdout);
+        _exit(0);
+    }
+
+    // AQUA_REGEX=<pattern> : regex headword search across dictionaries.
+    if (qEnvironmentVariableIsSet("AQUA_REGEX")) {
+        const QString pattern = qEnvironmentVariable("AQUA_REGEX");
+        QElapsedTimer timer;
+        timer.start();
+        const QVariantList grouped = library.regexSearch(pattern, 20);
+        fprintf(stdout, "REGEX <%s> %.1f ms dicts=%lld\n", qUtf8Printable(pattern),
+                double(timer.nsecsElapsed()) / 1e6, (long long)grouped.size());
+        for (const QVariant &item : grouped) {
+            const QVariantMap map = item.toMap();
+            const QStringList words = map.value(QStringLiteral("words")).toStringList();
+            fprintf(stdout, "  dict=<%s> hits=%lld first=<%s>\n",
+                    qUtf8Printable(map.value(QStringLiteral("dict")).toString()),
+                    (long long)words.size(),
+                    qUtf8Printable(words.mid(0, 8).join(QLatin1String(" | "))));
+        }
+        fflush(stdout);
+        _exit(0);
+    }
+    // AQUA_FUZZY=<word> : typo-tolerant headword search.
+    if (qEnvironmentVariableIsSet("AQUA_FUZZY")) {
+        const QString word = qEnvironmentVariable("AQUA_FUZZY");
+        QElapsedTimer timer;
+        timer.start();
+        const QVariantList grouped = library.fuzzySearch(word, 10);
+        fprintf(stdout, "FUZZY <%s> %.1f ms dicts=%lld\n", qUtf8Printable(word),
+                double(timer.nsecsElapsed()) / 1e6, (long long)grouped.size());
+        for (const QVariant &item : grouped) {
+            const QVariantMap map = item.toMap();
+            const QStringList words = map.value(QStringLiteral("words")).toStringList();
+            fprintf(stdout, "  dict=<%s> hits=%lld first=<%s>\n",
+                    qUtf8Printable(map.value(QStringLiteral("dict")).toString()),
+                    (long long)words.size(),
+                    qUtf8Printable(words.mid(0, 8).join(QLatin1String(" | "))));
+        }
         fflush(stdout);
         _exit(0);
     }

@@ -94,6 +94,10 @@ public:
     Q_INVOKABLE void cancelFullTextIndexing();
     // Returns [{ dict: QString, word: QString }] across all indexed dictionaries.
     Q_INVOKABLE QVariantList fullTextSearch(const QString &query, int maxPerDict = 100);
+    // Headword queries: regex (`re:`/`regex:` prefix) and fuzzy (typo tolerant).
+    // Both return [{ dict, colorKey, words: [...] }] like fullTextSearch().
+    Q_INVOKABLE QVariantList regexSearch(const QString &pattern, int maxPerDict = 60);
+    Q_INVOKABLE QVariantList fuzzySearch(const QString &word, int maxPerDict = 30);
     // Headwords of one dictionary (used by the results page grouping).
     Q_INVOKABLE QStringList fullTextForDictionary(int row, const QString &query, int max = 100) const;
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QAtomicInt>
+#include <QRegularExpression>
 #include <QPair>
 #include <QString>
 #include <QStringList>
@@ -25,6 +26,17 @@ public:
 
     // Headword prefix suggestions for the search field.
     virtual QStringList suggestions(const QString &prefix, int max) const = 0;
+
+    // Regular-expression match over the dictionary's headwords. Returns false
+    // when the format cannot enumerate headwords. `out` receives up to `max`
+    // matches (the engine enumerates lazily and stops at `max` when possible).
+    virtual bool regexHeadwords(const QRegularExpression &re, int max, QStringList &out) const
+    {
+        Q_UNUSED(re);
+        Q_UNUSED(max);
+        Q_UNUSED(out);
+        return false;
+    }
 
     // Full-text search support (Xapian index inside the dictionary engine).
     virtual bool supportsFullText() const { return false; }

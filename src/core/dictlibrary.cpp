@@ -1085,6 +1085,235 @@ QStringList DictLibrary::fullTextForDictionary(int row, const QString &query, in
     return d.source->fullText(query, max);
 }
 
+namespace {
+
+// Bounded Damerau-Levenshtein distance; returns threshold+1 once it is clear the
+// strings cannot be close enough (keeps fuzzy search cheap).
+int boundedEditDistance(const QString &a, const QString &b, int threshold)
+{
+    const int n = a.size();
+    const int m = b.size();
+    if (qAbs(n - m) > threshold)
+        return threshold + 1;
+    QVector<int> prev2, prev, cur;
+    prev.resize(m + 1);
+    prev2.resize(m + 1);
+    cur.resize(m + 1);
+    for (int j = 0; j <= m; ++j)
+        prev[j] = j;
+    for (int i = 1; i <= n; ++i) {
+        cur[0] = i;
+        int rowMin = cur[0];
+        for (int j = 1; j <= m; ++j) {
+            const int cost = (a.at(i - 1) == b.at(j - 1)) ? 0 : 1;
+            int value = qMin(prev[j] + 1, qMin(cur[j - 1] + 1, prev[j - 1] + cost));
+            if (i > 1 && j > 1 && a.at(i - 1) == b.at(j - 2)
+                && a.at(i - 2) == b.at(j - 1))
+                value = qMin(value, prev2[j - 2] + 1);
+            cur[j] = value;
+            rowMin = qMin(rowMin, value);
+        }
+        if (rowMin > threshold)
+            return threshold + 1;
+        std::swap(prev2, prev);
+        std::swap(prev, cur);
+    }
+    return prev[m];
+}
+
+} // namespace
+
+QVariantList DictLibrary::regexSearch(const QString &pattern, int maxPerDict)
+{
+    QVariantList grouped;
+    const QString raw = pattern.trimmed();
+    if (raw.isEmpty())
+        return grouped;
+    const QRegularExpression re(raw, QRegularExpression::CaseInsensitiveOption);
+    if (!re.isValid())
+        return grouped;
+    for (const auto &d : m_dicts) {
+        if (!d.enabled || !d.valid || !d.source || !visibleInGroup(d))
+            continue;
+        QStringList words;
+        if (!d.source->regexHeadwords(re, maxPerDict, words) || words.isEmpty())
+            continue;
+        QVariantMap entry;
+        entry.insert(QStringLiteral("dict"), d.name);
+        entry.insert(QStringLiteral("colorKey"), d.colorKey);
+        entry.insert(QStringLiteral("words"), words);
+        grouped.append(entry);
+    }
+    return grouped;
+}
+
+QVariantList DictLibrary::fuzzySearch(const QString &word, int maxPerDict)
+{
+    QVariantList grouped;
+    const QString raw = word.trimmed();
+    if (raw.isEmpty())
+        return grouped;
+    const QString folded = TextNormalize::foldForMatch(raw);
+    const int threshold = folded.size() <= 4 ? 1 : (folded.size() <= 8 ? 2 : 3);
+
+    // Candidate sources per dictionary:
+    //  * prefix suggestions for the first 1-3 characters,
+    //  * edit-distance-1 variants of the query (deletions, transpositions and
+    //    first-two-position substitutions for ASCII input) so typos in the
+    //    beginning are still found.
+    QStringList probeWords;
+    for (int k = 1; k <= qMin(3, folded.size()); ++k)
+        probeWords << folded.left(k);
+    QStringList variants;
+    const bool ascii = TextNormalize::isAsciiWord(raw);
+    const QString lower = folded;
+    for (int i = 0; i < lower.size(); ++i) {
+        variants << lower.left(i) + lower.mid(i + 1); // deletion
+        if (i + 1 < lower.size())
+            variants << lower.left(i) + lower.at(i + 1) + lower.at(i) + lower.mid(i + 2);
+    }
+    if (ascii) {
+        // Substitutions at the first two positions (catches "qpple").
+        for (int pos = 0; pos < qMin(2, lower.size()); ++pos) {
+            for (char c = 'a'; c <= 'z'; ++c) {
+                QString v = lower;
+                v[pos] = QLatin1Char(c);
+                variants << v;
+            }
+        }
+        // Insertions of characters already present in the query: covers doubled
+        // letters such as "aple" -> "apple" without exploding the candidate set.
+        for (int pos = 0; pos <= lower.size(); ++pos) {
+            const int maxChar = qMin(lower.size(), 8);
+            for (int c = 0; c < maxChar; ++c)
+                variants << lower.left(pos) + lower.mid(c, 1) + lower.mid(pos);
+        }
+    }
+    variants.removeDuplicates();
+    probeWords << variants;
+
+    struct Candidate
+    {
+        QString word;
+        QString dict;
+        QString colorKey;
+        int distance = 999;
+        int score = 999;
+        int dictRow = 0;
+    };
+    QHash<QString, Candidate> best;
+
+    for (int row = 0; row < m_dicts.size(); ++row) {
+        const auto &d = m_dicts.at(row);
+        if (!d.enabled || !d.valid || !d.source || !visibleInGroup(d))
+            continue;
+        for (const QString &probe : probeWords) {
+            if (probe.isEmpty())
+                continue;
+            const QStringList suggestions = d.source->suggestions(probe, 200);
+            for (const QString &candidateWord : suggestions) {
+                const QString key = TextNormalize::foldForMatch(candidateWord);
+                const int distance = boundedEditDistance(folded, key, threshold);
+                if (distance > threshold)
+                    continue;
+                const auto it = best.constFind(key);
+                if (it != best.constEnd() && it->distance <= distance)
+                    continue;
+                Candidate c;
+                c.word = candidateWord;
+                c.dict = d.name;
+                c.colorKey = d.colorKey;
+                c.distance = distance;
+                c.dictRow = row;
+                best.insert(key, c);
+            }
+        }
+    }
+
+    QVector<Candidate> ranked;
+    ranked.reserve(best.size());
+    for (auto it = best.cbegin(); it != best.cend(); ++it)
+        ranked.append(it.value());
+    // Ranking: edit distance first, then a bonus for candidates that are a single
+    // adjacent transposition of the query (CJK swapped characters such as
+    // 兴高 -> 高兴) and for a shared prefix, then shorter words.
+    QVector<QPair<QString, Candidate>> scored;
+    scored.reserve(ranked.size());
+    for (const Candidate &c : ranked) {
+        const QString foldedWord = TextNormalize::foldForMatch(c.word);
+        int score = c.distance * 10;
+        const auto isTransposition = [&folded](const QString &candidate) {
+            if (candidate.size() != folded.size())
+                return false;
+            int first = -1;
+            int count = 0;
+            for (int i = 0; i < folded.size(); ++i) {
+                if (candidate.at(i) == folded.at(i))
+                    continue;
+                if (first < 0)
+                    first = i;
+                if (++count > 2)
+                    return false;
+            }
+            return count == 2 && first + 1 < folded.size()
+                && candidate.at(first) == folded.at(first + 1)
+                && candidate.at(first + 1) == folded.at(first);
+        };
+        if (isTransposition(foldedWord))
+            score -= 5;
+        // "Missing letter" typos (aple -> apple): the query is a subsequence.
+        {
+            int qi = 0;
+            for (int i = 0; i < foldedWord.size() && qi < folded.size(); ++i) {
+                if (foldedWord.at(i) == folded.at(qi))
+                    ++qi;
+            }
+            if (qi == folded.size() && foldedWord.size() > folded.size())
+                score -= 5;
+        }
+        int common = 0;
+        while (common < qMin(folded.size(), foldedWord.size())
+               && folded.at(common) == foldedWord.at(common))
+            ++common;
+        score -= qMin(common, 3);
+        score += qAbs(folded.size() - foldedWord.size());
+        Candidate withScore = c;
+        withScore.score = score;
+        scored.append({foldedWord, withScore});
+    }
+    std::stable_sort(scored.begin(), scored.end(),
+                     [](const QPair<QString, Candidate> &a,
+                        const QPair<QString, Candidate> &b) {
+                         if (a.second.score != b.second.score)
+                             return a.second.score < b.second.score;
+                         if (a.second.word.size() != b.second.word.size())
+                             return a.second.word.size() < b.second.word.size();
+                         return a.second.word < b.second.word;
+                     });
+
+    QHash<QString, int> groupIndex;
+    for (const auto &scoredItem : scored) {
+        const Candidate &c = scoredItem.second;
+        auto it = groupIndex.find(c.dict);
+        if (it == groupIndex.end()) {
+            QVariantMap entry;
+            entry.insert(QStringLiteral("dict"), c.dict);
+            entry.insert(QStringLiteral("colorKey"), c.colorKey);
+            entry.insert(QStringLiteral("words"), QStringList());
+            grouped.append(entry);
+            it = groupIndex.insert(c.dict, grouped.size() - 1);
+        }
+        QVariantMap entry = grouped.at(it.value()).toMap();
+        QStringList words = entry.value(QStringLiteral("words")).toStringList();
+        if (words.size() >= maxPerDict)
+            continue;
+        words << c.word;
+        entry.insert(QStringLiteral("words"), words);
+        grouped[it.value()] = entry;
+    }
+    return grouped;
+}
+
 QVariantList DictLibrary::fullTextSearch(const QString &query, int maxPerDict)
 {
     QVariantList grouped;

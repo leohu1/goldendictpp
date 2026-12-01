@@ -265,3 +265,15 @@
 - 临时分片库默认 `DB_NO_SYNC`（可重建数据，省 fsync），`AQUA_FTS_NOSYNC=0` 可关闭；
 - 内存分片库实验因合并阶段严重换页已放弃；8 分片无提升（I/O 瓶颈）。
 小词典保持串行，检索路径不变、结果一致。详见 docs/index-performance.md。
+
+## 第十二次复核（正则 / 模糊查词）
+
+新增单词语法增强（`re:` 正则、`~` 模糊），实现于数据层（DictSource::regexHeadwords、
+DictLibrary::regexSearch/fuzzySearch）与 UI（LookupController 分组 chip 页）：
+- 正则：按词典枚举词条并匹配；词表缓存到 settings 同目录 `headwords/`（36 本 191 MB），
+  首次全库查询约 12.6 s，缓存命中约 2.1 s；支持无效正则提示
+- 模糊：基于前后缀探针 + 编辑距离变体（删除/相邻换位/首字母替换/重复字母插入），
+  用有界 Damerau-Levenshtein 过滤，按距离/换位/公共前缀/词长排序；
+  实测 aple→apple（174 ms）、兴高→高兴（18 ms）、recieve→receive（260 ms）
+- UI：`re:^apple`、`~aple` 分组 chip 结果页；搜索框占位提示已更新；中英文翻译同步
+- 测试钩子：AQUA_REGEX / AQUA_FUZZY

@@ -359,6 +359,60 @@ public:
         return out;
     }
 
+    bool regexHeadwords(const QRegularExpression &re, int max,
+                        QStringList &out) const override
+    {
+        if (!m_dict)
+            return false;
+        // Enumerating every headword is expensive, so cache the list on disk
+        // next to the engine index. The cache is invalidated when any dictionary
+        // file is newer than it.
+        const QString cacheDir =
+            QFileInfo(aquaSettingsPath()).absolutePath() + QStringLiteral("/headwords");
+        QDir().mkpath(cacheDir);
+        const QString cachePath =
+            cacheDir + QLatin1Char('/') + QString::fromStdString(m_dict->getId())
+            + QStringLiteral(".txt");
+        const QFileInfo cacheInfo(cachePath);
+        bool rebuild = !cacheInfo.exists();
+        if (!rebuild) {
+            const QDateTime cacheTime = cacheInfo.lastModified();
+            for (const auto &file : m_dict->getDictionaryFilenames()) {
+                const QFileInfo dictInfo(QString::fromStdString(file));
+                if (dictInfo.exists() && dictInfo.lastModified() > cacheTime) {
+                    rebuild = true;
+                    break;
+                }
+            }
+        }
+        if (rebuild) {
+            QStringList heads;
+            if (!m_dict->getHeadwords(heads) || heads.isEmpty())
+                return false;
+            QFile file(cachePath);
+            if (file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+                QTextStream stream(&file);
+                stream.setEncoding(QStringConverter::Utf8);
+                for (const QString &head : heads)
+                    stream << head << QLatin1Char('\n');
+            }
+        }
+        QFile file(cachePath);
+        if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+            return false;
+        QTextStream stream(&file);
+        stream.setEncoding(QStringConverter::Utf8);
+        while (!stream.atEnd()) {
+            const QString head = stream.readLine();
+            if (re.match(head).hasMatch()) {
+                out << head;
+                if (out.size() >= max)
+                    break;
+            }
+        }
+        return true;
+    }
+
     QStringList suggestions(const QString &prefix, int max) const override
     {
         QStringList out;

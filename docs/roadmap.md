@@ -421,3 +421,13 @@ DictLibrary::regexSearch/fuzzySearch）与 UI（LookupController 分组 chip 页
   - 扫描完成后词典数 236，异步加载的词典查询正常（apple → 4 个 section）
   - 取消扫描（50 ms 后取消）：保留原 36 本、状态“已取消词典扫描”
 - 设置页新增“词典扫描”进度行 + 「取消扫描」按钮；新增字符串翻译完成（0 unfinished）
+
+## 第二十二次复核（检查计划，2026-12-01 20:45）
+
+- 构建：build/msvc、build/gdcore 通过；ctest 2 项通过（dictionary_smoke 仍 Disabled）
+- 打包：完整包 372 文件/582.6MB、zip 261.8MB，exe 2026-12-01 20:34:03（含异步扫描）
+- 工作区干净，en_US 翻译 0 未完成
+- P1 与 P0 全部完成；异步扫描（B）已交付（UI 冻结 2081ms→12ms）
+- 待办：P2-3 缓存/索引管理、P2-1 在线语义生产化、P2-2 FTS 排序/高亮、
+  P2-4 格式扩展（EPWING 未加载 + zim/slob 注册）；可选 A 增量扫描
+- 详见 docs/plan-review.md 第 11 节

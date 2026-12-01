@@ -8,7 +8,8 @@ set(CMAKE_AUTOMOC ON)
 
 # Qt 6 SDK location: pass -DCMAKE_PREFIX_PATH=<qt>/6.9.3/msvc2022_64
 find_package(Qt6 6.6 REQUIRED COMPONENTS Quick QuickControls2 QuickLayouts QuickEffects
-                                     Widgets WebEngineQuick)
+                                     Widgets WebEngineQuick WebEngineCore WebEngineWidgets
+                                     Network Concurrent Xml Svg Multimedia Core5Compat)
 
 qt_standard_project_setup()
 
@@ -19,6 +20,9 @@ find_program(AQUA_LRELEASE_EXE NAMES lrelease HINTS "${_aqua_qt_bin}")
 # Align the generated qmldir's `prefer :/qt/qml/Aqua/` with the QTP0001
 # resource layout so the exe works standalone (no sibling Aqua/ folder on disk).
 qt_policy(SET QTP0001 NEW)
+# QML_FILES live in a src/qml/ subdirectory; NEW asks Qt to generate the extra
+# qmldir files instead of emitting the QTP0004 author warning at configure time.
+qt_policy(SET QTP0004 NEW)
 
 qt_add_executable(goldendictpp WIN32
     src/main.cpp
@@ -104,6 +108,15 @@ target_link_libraries(goldendictpp PRIVATE
     Qt6::Widgets
     Qt6::WebEngineQuick
     Qt6::WebEngineCore
+    Qt6::WebEngineWidgets
+    # Used by the shell itself (audio playback, background FTS/probe threads,
+    # codec fallbacks for the built-in parsers), independent of gdcore.
+    Qt6::Network
+    Qt6::Concurrent
+    Qt6::Xml
+    Qt6::Svg
+    Qt6::Multimedia
+    Qt6::Core5Compat
 )
 
 if(WIN32)
@@ -161,6 +174,10 @@ if(GDPP_BUILD_TESTS)
     endif()
 
     add_test(NAME normalize COMMAND aqua_normalize_test)
+    # With GDPP_DEPLOY_RUNTIME=OFF the Qt DLLs stay in the SDK, so point the test
+    # at the Qt bin directory instead of requiring windeployqt.
+    set_tests_properties(normalize PROPERTIES
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${_aqua_qt_bin}")
     add_test(NAME dictionary_smoke COMMAND aqua_dict_test
              "${CMAKE_CURRENT_SOURCE_DIR}/tests/dicts" apple)
     set_tests_properties(dictionary_smoke PROPERTIES
@@ -200,8 +217,6 @@ if(GDPP_WITH_GDCCORE)
         message(FATAL_ERROR "vcpkg export missing: ${VCPKG_EXPORT}")
     endif()
 
-    find_package(Qt6 REQUIRED COMPONENTS Network Concurrent Xml Svg Multimedia
-                                         WebEngineWidgets Core5Compat)
 
     target_sources(goldendictpp PRIVATE
         src/dict/gdcore/gdcore_source.h
@@ -226,8 +241,7 @@ if(GDPP_WITH_GDCCORE)
         "${GD_BUILD}/gdcore.lib"
         "${GD_BUILD}/thirdparty/eb/eb.lib"
         ${VCPKG_LIBS}
-        Qt6::Network Qt6::Concurrent Qt6::Xml Qt6::Svg Qt6::Multimedia
-        Qt6::WebEngineCore Qt6::WebEngineWidgets Qt6::Core5Compat)
+        Qt6::WebEngineCore Qt6::WebEngineWidgets)
 
     # Runtime DLLs used by the upstream engine (xapian, opencc, eb, …).
     add_custom_command(TARGET goldendictpp POST_BUILD
@@ -238,6 +252,17 @@ if(GDPP_WITH_GDCCORE)
                 "${GD_BUILD}/goldendict/eb.dll"
                 "$<TARGET_FILE_DIR:goldendictpp>"
         COMMENT "deploying gdcore runtime DLLs")
+
+    # Install-time payload for the engine: without these DLLs a plain
+    # `cmake --install` tree cannot launch (xapian/opencc/eb are runtime deps of
+    # gdcore.lib and are not part of the Qt deploy script).
+    install(DIRECTORY "${VCPKG_EXPORT}/installed/x64-windows/bin/"
+            DESTINATION "${CMAKE_INSTALL_BINDIR}"
+            FILES_MATCHING PATTERN "*.dll")
+    install(FILES "${GD_BUILD}/goldendict/eb.dll"
+            DESTINATION "${CMAKE_INSTALL_BINDIR}")
+    install(DIRECTORY "${VCPKG_EXPORT}/installed/x64-windows/share/opencc/"
+            DESTINATION "${CMAKE_INSTALL_BINDIR}/opencc")
 
     # OpenCC data files for Simplified <-> Traditional query variants.
     add_custom_command(TARGET goldendictpp POST_BUILD
@@ -272,6 +297,7 @@ if(WIN32 AND GDPP_DEPLOY_RUNTIME)
                 --dir "$<TARGET_FILE_DIR:goldendictpp>"
                 --qmldir "${CMAKE_CURRENT_SOURCE_DIR}/src/qml"
                 --no-compiler-runtime
+                --skip-plugin-types position
                 --verbose 0
                 "$<TARGET_FILE:goldendictpp>"
         VERBATIM
@@ -287,5 +313,6 @@ qt_generate_deploy_qml_app_script(
     TARGET goldendictpp
     OUTPUT_SCRIPT _aqua_deploy_script
     NO_UNSUPPORTED_PLATFORM_ERROR
+    DEPLOY_TOOL_OPTIONS --skip-plugin-types position
 )
 install(SCRIPT ${_aqua_deploy_script})

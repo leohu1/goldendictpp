@@ -77,7 +77,24 @@ ctest --output-on-failure
 - 编译期以 `GDPP_VERSION` 注入，关于页显示版本与构建时间（`aqua.buildDate`）
 - `scripts/package.ps1` 从 CMakeLists 读取版本生成目录名与 `version.txt`
 
-## 5. 已知发布限制
+## 5. 构建与验证（2026-12-01 检查）
+
+- `cmake --install build/msvc --prefix <dir>` 现在**自带引擎运行时**：
+  `bin/` 里同时安装 Qt（deploy 脚本）、xapian/opencc/eb 等 gdcore 依赖、
+  `opencc/` 简繁数据与 `translations/`，安装树可直接运行（已验证 QUERY/GUI 冒烟）。
+- 三种配置均可构建：`msvc-release`（gdcore）、`gdcore-release`、
+  `builtin-release`（`-DGDPP_WITH_GDCCORE=OFF`，仅内置解析器）。
+- `GDPP_DEPLOY_RUNTIME=OFF` 时 ctest 通过 `ENVIRONMENT_MODIFICATION` 注入 Qt bin
+  路径，无需 windeployqt 也能跑测试。
+- 干净构建（全新 build 目录）：0 编译/链接/CMake 告警；ctest 通过。
+- windeployqt 会为未使用的 `qtposition_nmea` 打印缺 `Qt6SerialPort` 的依赖扫描告警；
+  该插件已通过 `--skip-plugin-types position` 排除（不部署），告警本身无害。
+
+> 升级提示：全文索引目录从 `Aqua/gdcore-index<hash>_FTS_x`（旧路径，散落）改为
+> `Aqua/gdcore-index/<hash>_FTS_x`。升级后旧索引不会被识别，需重新点一次
+> 「建立全文索引」（已完成/未完成的词典会自动补齐）。
+
+## 6. 已知发布限制
 
 - 无代码签名，SmartScreen 首次运行会提示
 - 无自动更新（暂未接发布服务器）；`version.txt` 与 `SHA256SUMS.txt` 可用于手工分发校验

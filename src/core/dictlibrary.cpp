@@ -36,6 +36,15 @@
 #include "dict/formatregistry.h"
 #ifdef GDPP_WITH_GDCCORE
 #include "dict/gdcore/gdcore_source.h"
+#else
+// Without the goldendict-ng engine the built-in parsers cannot read MDD
+// containers, so resource lookups simply miss (MDX/MDD require gdcore anyway).
+namespace {
+QByteArray gdcoreResource(const QString &, const QString &, QString * = nullptr)
+{
+    return {};
+}
+} // namespace
 #endif
 
 namespace {
@@ -934,7 +943,7 @@ void DictLibrary::buildFullTextIndexes()
 
     QElapsedTimer started;
     started.start();
-    QtConcurrent::run([this, todo, total, workers, started] {
+    (void)QtConcurrent::run([this, todo, total, workers, started] {
         struct Result
         {
             qint64 elapsedMs = 0;
@@ -2101,7 +2110,7 @@ bool DictLibrary::audioAvailable(const QString &url) const
     DictLibrary *self = const_cast<DictLibrary *>(this);
     const QString probeUrl = url;
     // Never block the UI: the probe runs on a worker and the answer is cached.
-    QtConcurrent::run([self, probeUrl]() {
+    (void)QtConcurrent::run([self, probeUrl]() {
         const bool ok = self->probeAudioData(probeUrl);
         QMetaObject::invokeMethod(self, [self, probeUrl, ok]() {
             self->m_audioProbing.remove(probeUrl);

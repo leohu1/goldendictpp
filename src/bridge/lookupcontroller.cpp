@@ -5,6 +5,8 @@
 #include <QElapsedTimer>
 #include <QRegularExpression>
 #include <QRegularExpressionMatchIterator>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QUrl>
 #include <QVariantMap>
 
@@ -256,7 +258,8 @@ void LookupController::buildPage()
     } else {
         hint = QStringLiteral("已启用的词典中没有命中该词条；试试其他拼写，或检查词典是否已启用。");
     }
-    m_html = ArticleHtml::buildPage(m_currentWord, sections, dark, hint, m_topInset, m_bottomInset);
+    m_html = ArticleHtml::buildPage(m_currentWord, sections, dark, hint, m_topInset,
+                                    m_bottomInset);
     emit pageHtmlChanged();
 }
 
@@ -265,8 +268,6 @@ void LookupController::submitWord(const QString &word)
     const QString trimmed = word.trimmed();
     if (trimmed.isEmpty())
         return;
-    m_queryKind = 0;
-    m_headwordQuery.clear();
     if (m_mode != 0)
         setMode(0);
     submit(trimmed);
@@ -321,7 +322,43 @@ void LookupController::renderFullTextResults(const QString &word)
     QVector<ArticleSection> sections;
     const QVariantList &groups = m_ftsResults;
 
-    sections = chipsSections(groups);
+    // Interleave the per-dictionary (already Xapian-ranked) lists so the top
+    // cross-dictionary matches come first.
+    QStringList ranked;
+    int maxLen = 0;
+    for (const QVariant &item : groups) {
+        const QStringList words = item.toMap().value(QStringLiteral("words")).toStringList();
+        maxLen = qMax(maxLen, words.size());
+    }
+    QSet<QString> seen;
+    for (int i = 0; i < maxLen; ++i) {
+        for (const QVariant &item : groups) {
+            const QStringList words =
+                item.toMap().value(QStringLiteral("words")).toStringList();
+            if (i >= words.size())
+                continue;
+            const QString word = words.at(i);
+            if (seen.contains(word))
+                continue;
+            seen.insert(word);
+            ranked.append(word);
+            if (ranked.size() >= 12)
+                break;
+        }
+        if (ranked.size() >= 12)
+            break;
+    }
+    if (!ranked.isEmpty()) {
+        QVariantMap best;
+        best.insert(QStringLiteral("dict"), QStringLiteral("最佳匹配（跨词典）"));
+        best.insert(QStringLiteral("colorKey"), QStringLiteral("accent"));
+        best.insert(QStringLiteral("words"), ranked);
+        QVariantList bestGroups;
+        bestGroups.append(best);
+        sections = chipsSections(bestGroups);
+    }
+    const QVector<ArticleSection> perDict = chipsSections(groups);
+    sections += perDict;
     for (const auto &section : sections)
         m_sectionNames.append(section.dictName);
 
@@ -373,7 +410,8 @@ void LookupController::buildSemanticPage()
     emit pageHtmlChanged();
 }
 
-QVector<ArticleSection> LookupController::chipsSections(const QVariantList &groups) const
+QVector<ArticleSection> LookupController::chipsSections(const QVariantList &groups,
+                                                        const QString &scheme) const
 {
     QVector<ArticleSection> sections;
     for (const QVariant &item : groups) {
@@ -385,7 +423,7 @@ QVector<ArticleSection> LookupController::chipsSections(const QVariantList &grou
         section.tag = QStringLiteral("%1 条").arg(words.size());
         QString html = QStringLiteral("<div class=\"fts-list\">");
         for (const QString &word : words) {
-            const QString href = QStringLiteral("entry://%1")
+            const QString href = scheme + QStringLiteral("://%1")
                                      .arg(QString::fromLatin1(QUrl::toPercentEncoding(word)));
             html += QStringLiteral("<a class=\"fts-word\" href=\"%1\">%2</a>")
                         .arg(href.toHtmlEscaped(), word.toHtmlEscaped());

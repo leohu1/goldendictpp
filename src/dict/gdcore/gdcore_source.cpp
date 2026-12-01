@@ -7,6 +7,8 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QCryptographicHash>
+#include <QProcess>
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QThreadPool>
@@ -682,26 +684,41 @@ private:
 } // namespace
 
 namespace {
-// The EPWING EB library (eb_bind) takes a native 8-bit path and cannot open
-// UTF-8/CJK directory names. Pass the local ANSI encoding when the path is not
-// plain ASCII (on Chinese Windows this is GBK, which covers most CJK names).
-std::string epwingNativePath(const QString &path)
+bool pathIsAscii(const QString &path)
 {
-    const QString native = QDir::toNativeSeparators(path);
-    bool ascii = true;
-    for (const QChar c : native) {
-        if (c.unicode() > 0x7f) {
-            ascii = false;
-            break;
-        }
+    for (const QChar c : path) {
+        if (c.unicode() > 0x7f)
+            return false;
     }
-    if (ascii)
-        return native.toStdString();
+    return true;
+}
+
+// The EPWING EB library (eb_bind) only accepts native 8-bit paths and fails for
+// CJK directory names. Create (once) an ASCII junction under the settings
+// directory that points to the real book directory; junctions need no special
+// privileges and work across volumes.
+QString epwingAsciiBookDir(const QString &bookDir)
+{
+    if (pathIsAscii(bookDir))
+        return bookDir;
 #ifdef Q_OS_WIN
-    return native.toLocal8Bit().toStdString();
-#else
-    return native.toStdString();
+    const QString base = QFileInfo(aquaSettingsPath()).absolutePath()
+        + QStringLiteral("/epwing-ascii");
+    QDir().mkpath(base);
+    const QString hash = QString::fromLatin1(QCryptographicHash::hash(
+        bookDir.toUtf8(), QCryptographicHash::Md5).toHex().left(16));
+    const QString link = base + QStringLiteral("/book-") + hash;
+    if (QFileInfo::exists(link + QStringLiteral("/CATALOGS")))
+        return link;
+    const QString nativeLink = QDir::toNativeSeparators(link);
+    const QString nativeTarget = QDir::toNativeSeparators(bookDir);
+    const int rc = QProcess::execute(QStringLiteral("cmd"),
+                                     {QStringLiteral("/c"), QStringLiteral("mklink"),
+                                      QStringLiteral("/J"), nativeLink, nativeTarget});
+    if (rc == 0 && QFileInfo::exists(link + QStringLiteral("/CATALOGS")))
+        return link;
 #endif
+    return QString();
 }
 } // namespace
 
@@ -722,8 +739,13 @@ std::vector<std::shared_ptr<DictSource>> makeGdcoreSources(const std::vector<std
         const auto dot = f.find_last_of('.');
         const std::string ext = dot == std::string::npos ? std::string() : f.substr(dot + 1);
         const std::string base = QFileInfo(QString::fromStdString(f)).fileName().toLower().toStdString();
-        if (base == "catalogs")
-            epwing.push_back(epwingNativePath(QString::fromStdString(f)));
+        if (base == "catalogs") {
+            const QString bookDir = QFileInfo(QString::fromStdString(f)).absolutePath();
+            const QString asciiDir = epwingAsciiBookDir(bookDir);
+            const QString entry = (asciiDir.isEmpty() ? bookDir : asciiDir)
+                + QStringLiteral("/CATALOGS");
+            epwing.push_back(QDir::toNativeSeparators(entry).toStdString());
+        }
         else if (ext == "mdx")
             mdx.push_back(f);
         else if (ext == "bgl")
@@ -742,12 +764,18 @@ std::vector<std::shared_ptr<DictSource>> makeGdcoreSources(const std::vector<std
                 }
                 dir = QDir(dir.filePath(QStringLiteral("..")));
             }
-            // The engine matches the suffix "<separator>catalogs" using the
-            // platform separator, so hand it a native path (Qt uses '/').
-            if (!catalogs.isEmpty())
-                epwing.push_back(epwingNativePath(catalogs));
-            else
+            if (!catalogs.isEmpty()) {
+                const QString bookDir = QFileInfo(catalogs).absolutePath();
+                const QString asciiDir = epwingAsciiBookDir(bookDir);
+                if (!asciiDir.isEmpty()) {
+                    const QString entry = asciiDir + QStringLiteral("/CATALOGS");
+                    epwing.push_back(QDir::toNativeSeparators(entry).toStdString());
+                } else {
+                    epwing.push_back(f);
+                }
+            } else {
                 epwing.push_back(f);
+            }
         }
         else if (ext == "xdxf")
             xdxf.push_back(f);

@@ -229,3 +229,24 @@ P2-2（FTS 高亮）→ P2-4（格式扩展）。
 ### P2-2 全文排序/高亮（未开始）
 - 现状：按词典分组、组内为上游相关度顺序；无命中高亮。改造点已明确（全局相关度排序 +
   文章内 JS 高亮），留待后续。
+
+## 14. P2-2 / P2-4 执行结果
+
+### P2-2 全文相关度排序（✅ 排序完成，高亮延后）
+- 全文结果页新增**「最佳匹配（跨词典）」**卡片：把各词典的上游相关度列表交错合并，
+  取前 12 个词（去重）置顶，其余按词典分组保留
+- 实测（3 本测试词典，query=人）：最佳匹配 12 条，跨 3 本词典交错，截图
+  docs/screenshots/fts-ranked.png
+- **命中高亮暂缓**：实现“点击全文结果后文章内高亮查询词”时出现 0xC0000005 崩溃
+  （迭代 m_ftsResults 时清空导致，修复后又复现），已回退高亮代码；排序部分保留。
+  后续排查方向：把高亮改为 WebEngine 页面内独立 JS（不注入 buildPage），或延迟到
+  页面加载完成后通过 runJavaScript 执行
+
+### P2-4 EPWING（路径方案已实现，仍受上游库限制）
+- 新增 ASCII junction 方案：非 ASCII 书目录自动 `mklink /J` 到
+  `<settings>/epwing-ascii/book-<hash>`，把 ASCII 路径交给 EB 库
+- 效果：路径问题已解决（junction 创建成功、eb_bind 能打开），但上游 EB 库在
+  `eb_set_subbook` 报 `EB_ERR_FAIL_READ_TEXT`（读取 HONMON.ebz 失败）——
+  属上游 libeb 对 ebz/字体的支持问题，非路径问题
+- 真实样本为日文 EPWING（明鏡国語辞典/新明解），仍无法加载；建议上游修复 libeb 或
+  更换 EPWING 实现；ZIM/SLOB 未接入

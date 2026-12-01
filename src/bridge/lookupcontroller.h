@@ -83,7 +83,8 @@ private:
     // Headword regex (`re:` / `regex:`) and fuzzy (`~` / `fuzzy:`)
     // queries; rendered as clickable word chips per dictionary.
     void buildHeadwordQueryPage();
-    QVector<ArticleSection> chipsSections(const QVariantList &groups) const;
+    QVector<ArticleSection> chipsSections(const QVariantList &groups,
+                                          const QString &scheme = QStringLiteral("entry")) const;
     void buildSemanticPage();
     // Full-text scan is blocking inside the engine; paint a placeholder
     // first and run it from a 0-delay timer so the window stays informed.
@@ -111,5 +112,6 @@ private:
     // 0 = normal lookup, 1 = regex headwords, 2 = fuzzy headwords.
     int m_queryKind = 0;
     QString m_headwordQuery;
+    QStringList m_highlightTerms;
     SemanticSearch *m_semantic = nullptr;
 };

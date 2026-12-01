@@ -449,3 +449,11 @@ DictLibrary::regexSearch/fuzzySearch）与 UI（LookupController 分组 chip 页
   只接受本地 8-bit 路径，非 ASCII 目录（真实样本）仍失败；8.3 短名在 F: 禁用，
   GBK/UTF-8 转换无效 → 记录为上游限制（移至 ASCII 路径可规避）
 - ZIM/SLOB 未接入；P2-2 全文排序/高亮未开始
+
+## 第二十五次复核（P2-2 排序完成、P2-4 路径方案）
+
+- P2-2：全文结果页新增「最佳匹配（跨词典）」相关度排序卡片（前 12 条交错合并），
+  实测 3 本词典 query=人 排序正确；命中高亮因崩溃暂缓（已回退，待独立 JS 方案）
+- P2-4：EPWING 非 ASCII 路径改用 ASCII junction（mklink /J）自动映射，
+  路径问题解决；上游 libeb 仍报 EB_ERR_FAIL_READ_TEXT，未能加载真实样本
+- 构建/c测试通过；新增截图 docs/screenshots/fts-ranked.png

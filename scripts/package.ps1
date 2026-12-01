@@ -60,6 +60,14 @@ if (-not $Nested) {
     $exeDir = $installBin
 }
 
+# The install tree carries a qt.conf written for the <target>/bin layout
+# (Prefix = ..). After flattening, Qt would look for plugins *outside* the
+# package and fail to load the platform plugin. Point it at the package root.
+if (-not $Nested) {
+    $qtConf = Join-Path $exeDir "qt.conf"
+    Set-Content -Path $qtConf -Value "[Paths]`nPrefix = ." -Encoding ASCII
+}
+
 # Extra runtime payload the install rules do not cover (engine DLLs + OpenCC data).
 $runtimeDlls = Get-ChildItem $buildPath -Filter "*.dll" -File -ErrorAction SilentlyContinue
 foreach ($dll in $runtimeDlls) {

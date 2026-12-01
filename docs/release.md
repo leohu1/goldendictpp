@@ -148,8 +148,22 @@ pwsh -File scripts/package.ps1 -WithSemanticModel
 或在设置 → 语义 中选择模型目录并建立索引（6 万词约 10–15 分钟，CPU）。
 未安装时 `sem:` 查询会提示不可用，其余功能不受影响。
 
-### 发布包校验
-- 文件夹：`dist/GoldenDictPP-0.3.0-win64`（367 文件 / 442.5 MB）
-- zip：`dist/GoldenDictPP-0.3.0-win64.zip`（186.1 MB）
-- 含 `version.txt` 与 `SHA256SUMS.txt`；打包后 exe 可独立启动
-- 语义模型、词典数据不包含在包内
+### 发布包校验（2026-12-01 完整包）
+- 文件夹：`dist/GoldenDictPP-0.3.0-win64`（**372 文件 / 582.6 MB**，含 `semantic/`）
+- zip：`dist/GoldenDictPP-0.3.0-win64.zip`（**261.7 MB**）
+- zip SHA256：`644C17CDDB4DF202B9F905021E00B2C4C64FBCF089BEEAB07684A1286A1FB102`
+- 含 `version.txt` / `SHA256SUMS.txt` / LICENSE / README / docs；exe 可独立启动
+- **已集成语义模型**（112.8 MB ONNX + 11 MB ONNX Runtime），开箱即用；
+  词典数据不包含在包内
+- 打包脚本修复：扁平化后把安装布局的 `qt.conf`（Prefix = ..）改成 `Prefix = .`，
+  否则 Qt 插件指向包外、程序启动即崩溃
+
+验证（打包后的 exe）：
+```powershell
+# 查询
+$env:AQUA_QUERY="apple"; .\goldendictpp.exe
+# 语义（隔离设置指向词典目录，首次建 100 词索引）
+$env:AQUA_SETTINGS="<某 ini>"; $env:AQUA_SEMANTIC_MAX="100";
+$env:AQUA_SEMANTIC_BUILD="1"; $env:AQUA_SEMANTIC_QUERY="高兴"; .\goldendictpp.exe
+```
+两者均退出码 0，查询返回 5 本词典、语义建库+查询通过。

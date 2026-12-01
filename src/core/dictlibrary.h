@@ -98,6 +98,8 @@ public:
     // Both return [{ dict, colorKey, words: [...] }] like fullTextSearch().
     Q_INVOKABLE QVariantList regexSearch(const QString &pattern, int maxPerDict = 60);
     Q_INVOKABLE QVariantList fuzzySearch(const QString &word, int maxPerDict = 30);
+    // Headword sample used to build the optional semantic vector index.
+    Q_INVOKABLE QStringList semanticVocabulary(int maxTotal = 60000) const;
     // Headwords of one dictionary (used by the results page grouping).
     Q_INVOKABLE QStringList fullTextForDictionary(int row, const QString &query, int max = 100) const;
 

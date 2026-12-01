@@ -129,3 +129,35 @@ int8 量化 384 维 ≈ 19–38 MB；查询时用 ONNX Runtime（CPU）编码查
   <https://github.com/n24q02m/fastretrieval/blob/d3129d8b3eca1eabb155772f4639a2a058e37224/manifests/sentence-transformers--paraphrase-multilingual-MiniLM-L12-v2/README.md>
 - fastText 中文词向量解压后约 6.74 GB：
   <https://notebooks.githubusercontent.com/view/ipynb?browser=chrome&bypass_fastly=true&color_mode=dark&commit=c969f22e975a89e75ce7da237fc46f14cafc7089&device=unknown_device&docs_host=https%3A%2F%2Fdocs.github.com&enc_url=68747470733a2f2f7261772e67697468756275736572636f6e74656e742e636f6d2f686f776172642d68616f77656e2f626c6f672e61692f633936396632326539373561383965373563653764613233376663343666313463616663373038392f5f6e6f7465626f6f6b732f323032312d30312d32322d66617374746578742d656d62656464696e67732d666f722d747261646974696f6e616c2d4368696e6573652e6970796e62&logged_in=false&nwo=howard-haowen%2Fblog.ai&path=_notebooks%2F2021-01-22-fasttext-embeddings-for-traditional-Chinese.ipynb&platform=github&repository_id=330184184&repository_type=Repository&version=134>
+
+## 6. 实现状态（2026-12-01）
+
+已落地 **L3 离线向量的基础实现** + 在线接口抽象：
+
+- `src/semantic/semanticsearch.{h,cpp}`
+  - 可选包目录（默认 `<exe>/semantic/` 或设置 `[semantic] modelDir=`）：
+    `model_quantized.onnx`（多语 MiniLM int8，384 维）、`tokenizer.json`、
+    `onnxruntime.dll`；缺失时功能优雅不可用，主程序零新依赖
+  - 分词器支持 tokenizer.json 的 **WordPiece / Unigram** 两种；
+    本地推理走 ORT C API（动态加载），批量推理（16 条/run）
+  - 在线提供方：OpenAI 兼容 `/embeddings`（endpoint / apiKey / model 可配），
+    为其它向量服务预留统一 `EmbeddingProvider` 接口
+  - 索引：词表均匀采样自各词典 headword 缓存，int8 向量表
+    `<settings>/semantic/{words.txt,vectors.bin,meta.json}`
+- 查询语法：`sem:<一句话或词>` → 结果页「语义相关词」chip，点击即查
+- 可选包脚本：`scripts/download-semantic-model.ps1`（下载模型/tokenizer/ORT）
+- 设置项（settings.ini `[semantic]`）：`provider=local|online`、`modelDir`、
+  `endpoint`、`apiKey`、`remoteModel`
+
+实测（本机 24 核，CPU）：
+- 400 词索引建立 5.2 s（含模型加载）；批量推理后 2000 词预计 ~30–60 s，
+  6 万词约 10–15 分钟（可选包，按需构建）
+- 查询延迟：首次含模型加载约 0.39 s，同进程后续查询约 12 ms
+- 覆盖率/质量取决于词表：默认 6 万词、按词典均匀采样；小规模测试（200–400 词）
+  只用于验证链路，结果无参考价值
+
+待完善：
+1. 设置页 UI（当前通过 ini/环境变量配置）；
+2. 常用词频表提升词表质量（目前均匀采样，缺少词频排序）；
+3. 索引建立进度/取消 UI 与预构建索引分发；
+4. 在线接口的真实服务适配与错误重试（当前是通用 OpenAI 兼容格式）。

@@ -21,6 +21,7 @@
 #include "bridge/aquatheme.h"
 #include "bridge/favoritescontroller.h"
 #include "bridge/historycontroller.h"
+#include "semantic/semanticsearch.h"
 #include "bridge/lookupcontroller.h"
 #include "bridge/settingspath.h"
 
@@ -167,7 +168,9 @@ int main(int argc, char *argv[])
     LookupController lookup(&library, &theme);
     HistoryController history;
     FavoritesController favorites;
+    SemanticSearch semantic(&library);
     ChipDragHelper chipDrag;
+    lookup.setSemanticSearch(&semantic);
 
     QObject::connect(&lookup, &LookupController::searched, &history,
                      [&lookup, &history](const QString &word) {
@@ -246,6 +249,51 @@ int main(int argc, char *argv[])
         fflush(stdout);
         _exit(0);
     }
+
+    // Semantic search test hooks (optional ONNX package / online embeddings).
+    if (qEnvironmentVariableIsSet("AQUA_SEMANTIC_DIR"))
+        semantic.setModelDir(qEnvironmentVariable("AQUA_SEMANTIC_DIR"));
+    if (qEnvironmentVariableIsSet("AQUA_SEMANTIC_MAX"))
+        semantic.setVocabularyLimit(qEnvironmentVariableIntValue("AQUA_SEMANTIC_MAX"));
+    if (qEnvironmentVariableIsSet("AQUA_SEMANTIC_ENDPOINT"))
+        semantic.setEndpoint(qEnvironmentVariable("AQUA_SEMANTIC_ENDPOINT"));
+    if (qEnvironmentVariableIsSet("AQUA_SEMANTIC_PASSWORD"))
+        semantic.setApiKey(qEnvironmentVariable("AQUA_SEMANTIC_PASSWORD"));
+    if (qEnvironmentVariableIsSet("AQUA_SEMANTIC_PROVIDER"))
+        semantic.setProvider(qEnvironmentVariable("AQUA_SEMANTIC_PROVIDER"));
+    if (qEnvironmentVariableIsSet("AQUA_SEMANTIC_BUILD")) {
+        semantic.buildIndex();
+        while (semantic.busy()) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
+            QThread::msleep(50);
+        }
+        fprintf(stdout, "SEMANTIC build -> %s\n", qUtf8Printable(semantic.lastMessage()));
+        fflush(stdout);
+    }
+    if (qEnvironmentVariableIsSet("AQUA_SEMANTIC_QUERY")) {
+        const QString query = qEnvironmentVariable("AQUA_SEMANTIC_QUERY");
+        QElapsedTimer timer;
+        timer.start();
+        const QStringList words = semantic.search(query, 12);
+        fprintf(stdout, "SEMANTIC <%s> %.1f ms ->", qUtf8Printable(query),
+                double(timer.nsecsElapsed()) / 1e6);
+        for (const QString &word : words)
+            fprintf(stdout, " [%s]", qUtf8Printable(word));
+        fprintf(stdout, "\n");
+        fflush(stdout);
+        if (qEnvironmentVariableIsSet("AQUA_SEMANTIC_REPEAT")) {
+            for (int round = 1; round <= 3; ++round) {
+                timer.restart();
+                semantic.search(query, 12);
+                fprintf(stdout, "SEMANTIC repeat %d: %.1f ms\n", round,
+                        double(timer.nsecsElapsed()) / 1e6);
+            }
+            fflush(stdout);
+        }
+    }
+    if (qEnvironmentVariableIsSet("AQUA_SEMANTIC_BUILD")
+        || qEnvironmentVariableIsSet("AQUA_SEMANTIC_QUERY"))
+        _exit(0);
 
     // AQUA_REGEX=<pattern> : regex headword search across dictionaries.
     if (qEnvironmentVariableIsSet("AQUA_REGEX")) {
@@ -492,6 +540,7 @@ int main(int argc, char *argv[])
         qEnvironmentVariable("AQUA_PAGE", QString()));
     engine.rootContext()->setContextProperty(QStringLiteral("history"), &history);
     engine.rootContext()->setContextProperty(QStringLiteral("favorites"), &favorites);
+    engine.rootContext()->setContextProperty(QStringLiteral("semantic"), &semantic);
     engine.rootContext()->setContextProperty(
         QStringLiteral("hasWebEngine"),
 #ifdef GDPP_WITH_WEBENGINE

@@ -1314,6 +1314,46 @@ QVariantList DictLibrary::fuzzySearch(const QString &word, int maxPerDict)
     return grouped;
 }
 
+QStringList DictLibrary::semanticVocabulary(int maxTotal) const
+{
+    QStringList out;
+    QSet<QString> seen;
+    int visible = 0;
+    for (const auto &d : m_dicts)
+        if (d.enabled && d.valid && d.source && visibleInGroup(d))
+            ++visible;
+    // Spread the budget over all dictionaries so the semantic index sees a
+    // representative mix (common Chinese + English headwords), not just the
+    // first dictionary's alphabetically-first entries.
+    const int perDict = qMax(50, maxTotal / qMax(1, visible));
+    for (const auto &d : m_dicts) {
+        if (!d.enabled || !d.valid || !d.source || !visibleInGroup(d))
+            continue;
+        QStringList words;
+        // Empty-prefix regex enumeration reuses the headword cache built by the
+        // regex search feature, so the first semantic index build is cheap.
+        if (!d.source->regexHeadwords(QRegularExpression(QStringLiteral(".*")), perDict,
+                                      words))
+            continue;
+        // Sample evenly through each dictionary's (sorted) headword list so the
+        // vector index is not dominated by one alphabetical range.
+        const int step = qMax(1, words.size() / qMax(1, perDict));
+        for (int i = 0; i < words.size() && out.size() < maxTotal; i += step) {
+            const QString trimmed = words.at(i).trimmed();
+            if (trimmed.isEmpty() || trimmed.size() > 30)
+                continue;
+            const QString key = trimmed.toCaseFolded();
+            if (seen.contains(key))
+                continue;
+            seen.insert(key);
+            out.append(trimmed);
+        }
+        if (out.size() >= maxTotal)
+            return out;
+    }
+    return out;
+}
+
 QVariantList DictLibrary::fullTextSearch(const QString &query, int maxPerDict)
 {
     QVariantList grouped;

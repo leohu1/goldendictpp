@@ -11,6 +11,7 @@
 #include "aquatheme.h"
 #include "core/articlehtml.h"
 #include "core/dictlibrary.h"
+#include "semantic/semanticsearch.h"
 
 LookupController::LookupController(DictLibrary *library, AquaTheme *theme, QObject *parent)
     : QObject(parent)
@@ -113,6 +114,9 @@ void LookupController::submit(const QString &word)
     } else if (trimmed.startsWith(QLatin1Char('~'))) {
         queryKind = 2;
         headwordQuery = trimmed.mid(1).trimmed();
+    } else if (trimmed.startsWith(QLatin1String("sem:"), Qt::CaseInsensitive)) {
+        queryKind = 3;
+        headwordQuery = trimmed.mid(4).trimmed();
     }
     m_queryKind = queryKind;
     m_headwordQuery = headwordQuery;
@@ -205,6 +209,10 @@ void LookupController::buildPage()
 {
     if (m_mode == 2) {
         buildTranslationPage();
+        return;
+    }
+    if (m_queryKind == 3) {
+        buildSemanticPage();
         return;
     }
     if (m_queryKind != 0) {
@@ -313,6 +321,39 @@ void LookupController::renderFullTextResults(const QString &word)
                               "或为更多词典建立全文索引。");
     }
     m_html = ArticleHtml::buildPage(word, sections, dark, hint, m_topInset, m_bottomInset);
+    emit pageHtmlChanged();
+}
+
+void LookupController::buildSemanticPage()
+{
+    m_sectionNames.clear();
+    const bool dark = m_theme ? m_theme->dark() : false;
+    const QString query = m_headwordQuery.trimmed();
+    QVector<ArticleSection> sections;
+    QString hint;
+    if (query.isEmpty()) {
+        hint = QStringLiteral("语义搜索：输入 sem:<一句话或一个词>，例如 sem:心情很好、sem:walk slowly。"
+                              "需先在 设置 → 语义 中安装/配置模型并建立索引。");
+    } else if (!m_semantic) {
+        hint = QStringLiteral("语义搜索模块未初始化。");
+    } else {
+        const QStringList words = m_semantic->search(query, 30);
+        if (words.isEmpty()) {
+            hint = QStringLiteral("语义搜索无结果或不可用：%1").arg(m_semantic->statusText());
+        } else {
+            QVariantMap group;
+            group.insert(QStringLiteral("dict"), QStringLiteral("语义相关词"));
+            group.insert(QStringLiteral("colorKey"), QStringLiteral("accent"));
+            group.insert(QStringLiteral("words"), words);
+            QVariantList groups;
+            groups.append(group);
+            sections = chipsSections(groups);
+        }
+    }
+    for (const auto &section : sections)
+        m_sectionNames.append(section.dictName);
+    m_html = ArticleHtml::buildPage(m_currentWord, sections, dark, hint, m_topInset,
+                                    m_bottomInset);
     emit pageHtmlChanged();
 }
 

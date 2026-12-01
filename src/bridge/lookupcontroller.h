@@ -8,6 +8,7 @@
 
 class AquaTheme;
 class DictLibrary;
+class SemanticSearch;
 
 // LookupController — turns a query into an article document for the WebEngine
 // view, falling back to the built-in demo page when no dictionaries are loaded.
@@ -60,6 +61,7 @@ public:
     Q_INVOKABLE void goForward();
     Q_INVOKABLE void rerender();
     Q_INVOKABLE void welcome();
+    void setSemanticSearch(SemanticSearch *semantic) { m_semantic = semantic; }
 
 signals:
     void queryChanged();
@@ -79,6 +81,7 @@ private:
     // queries; rendered as clickable word chips per dictionary.
     void buildHeadwordQueryPage();
     QVector<ArticleSection> chipsSections(const QVariantList &groups) const;
+    void buildSemanticPage();
     // Full-text scan is blocking inside the engine; paint a placeholder
     // first and run it from a 0-delay timer so the window stays informed.
     void runFullTextSearch(const QString &word);
@@ -105,4 +108,5 @@ private:
     // 0 = normal lookup, 1 = regex headwords, 2 = fuzzy headwords.
     int m_queryKind = 0;
     QString m_headwordQuery;
+    SemanticSearch *m_semantic = nullptr;
 };

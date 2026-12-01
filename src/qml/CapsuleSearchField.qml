@@ -84,7 +84,7 @@ Item {
         Text {
             anchors.fill: parent
             visible: input.text.length === 0 && !input.activeFocus
-            text: qsTr("查词 · re: 正则 · ~ 模糊")
+            text: qsTr("查词 · re: 正则 · ~ 模糊 · sem: 语义")
             color: Theme.label3
             font.pixelSize: 14
             verticalAlignment: Text.AlignVCenter

@@ -26,8 +26,8 @@
     </message>
     <message>
       <location filename="../src/qml/CapsuleSearchField.qml" line="87" />
-      <source>查词 · re: 正则 · ~ 模糊</source>
-      <translation>Search · re: regex · ~ fuzzy</translation>
+      <source>查词 · re: 正则 · ~ 模糊 · sem: 语义</source>
+      <translation>Search · re: regex · ~ fuzzy · sem: semantic</translation>
     </message>
   </context>
   <context>

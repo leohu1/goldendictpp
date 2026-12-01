@@ -125,3 +125,26 @@ cmake --build build/gdcore
 - 无自动更新（暂未接发布服务器）；`version.txt` 与 `SHA256SUMS.txt` 可用于手工分发校验
 - 安装包（MSI/NSIS）未做，当前为绿色压缩包
 - `windeployqt` 会对未使用的 `qtposition_nmea.dll` 报一条缺 `Qt6SerialPort.dll` 的警告，不影响运行
+
+## 7. 0.3.0 发布说明（2026-12-01 复核）
+
+### 新增功能（相对 0.2.x）
+- 单词语法增强：`re:<正则>` 正则查词、`~<单词>` 模糊查词（含词表缓存与排序）
+- 语义搜索（可选包）：`sem:<一句话或词>`；离线多语 MiniLM ONNX（约 130 MB，
+  含 ONNX Runtime），或设置里配置 OpenAI 兼容 `/embeddings` 在线接口
+- 取词浮窗完善：无原生边框、多屏定位、热键/剪贴板/双击 Ctrl+C、自动隐藏、
+  首次显示预热（即时出现）、"在主窗口打开"激活主窗口
+- i18n 完整：en_US 翻译 0 条未完成
+
+### 可选语义模型包（不随 zip 分发）
+```powershell
+pwsh -File scripts/download-semantic-model.ps1 -TargetDir "<安装目录>/semantic"
+```
+或在设置 → 语义 中选择模型目录并建立索引（6 万词约 10–15 分钟，CPU）。
+未安装时 `sem:` 查询会提示不可用，其余功能不受影响。
+
+### 发布包校验
+- 文件夹：`dist/GoldenDictPP-0.3.0-win64`（367 文件 / 442.5 MB）
+- zip：`dist/GoldenDictPP-0.3.0-win64.zip`（186.1 MB）
+- 含 `version.txt` 与 `SHA256SUMS.txt`；打包后 exe 可独立启动
+- 语义模型、词典数据不包含在包内

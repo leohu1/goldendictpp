@@ -342,3 +342,17 @@ DictLibrary::regexSearch/fuzzySearch）与 UI（LookupController 分组 chip 页
   期间显示「正在载入…」占位，文章建好后原地替换
 - 实测：窗口出现由 ~180 ms 降至即时；内容由 ~600–800 ms 降至约 350–500 ms
 - 「正在载入…」已加入翻译
+
+## 第十七次复核（全面检查 2026-12-01）
+
+按 docs/plan-review.md 执行全面检查，完成：
+- 构建：build/msvc、build/gdcore 通过；打包 exe 独立运行验证通过
+- 测试：ctest 仅 normalize 活跃（dictionary_smoke 仍 Disabled）→ 列入 P1
+- 翻译：补齐 18 条，en_US 未完成 0
+- 代码：移除取词遗留的低级键盘钩子死代码；双击 Ctrl+C 统一走剪贴板时序判定
+- 打包：重新生成 dist 文件夹（367 文件 / 442.5 MB）与 zip（186.1 MB），
+  清理 dist 根目录旧布局与测试日志
+- 运行数据：36 本/1236 万词条；全文索引 ready 0/36（需用户建立）；headwords 191 MB；
+  索引 306 MB
+- 计划：P0 发布前收尾、P1 语义索引进度/取词独立状态/测试覆盖/模型包集成、
+  P2 在线语义联调与 P3 词典格式，详见 docs/plan-review.md

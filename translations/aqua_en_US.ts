@@ -6,8 +6,7 @@
     <message>
       <location filename="../src/qml/CapsuleSearchField.qml" line="10" />
       <source>查词</source>
-      <translation type="unfinished">
-      </translation>
+      <translation>Search</translation>
     </message>
     <message>
       <location filename="../src/qml/CapsuleSearchField.qml" line="15" />
@@ -35,8 +34,7 @@
     <message>
       <location filename="../src/qml/DictChip.qml" line="8" />
       <source>（已停用）</source>
-      <translation type="unfinished">
-      </translation>
+      <translation>(disabled)</translation>
     </message>
   </context>
   <context>
@@ -88,26 +86,22 @@
       <location filename="../src/qml/Main.qml" line="53" />
       <location filename="../src/qml/Main.qml" line="76" />
       <source>全文索引正在建立</source>
-      <translation type="unfinished">
-      </translation>
+      <translation>Building full-text index</translation>
     </message>
     <message>
       <location filename="../src/qml/Main.qml" line="85" />
       <source>现在退出会丢失未完成词典的进度（已完成的词典会保留，下次只补未完成的）。汉典这类大字词典单本可能需要数分钟。</source>
-      <translation type="unfinished">
-      </translation>
+      <translation>Quitting now loses progress for unfinished dictionaries (completed ones are kept; the rest resumes next time). Large dictionaries such as 汉典 may take several minutes each.</translation>
     </message>
     <message>
       <location filename="../src/qml/Main.qml" line="93" />
       <source>继续建立</source>
-      <translation type="unfinished">
-      </translation>
+      <translation>Keep building</translation>
     </message>
     <message>
       <location filename="../src/qml/Main.qml" line="98" />
       <source>仍然退出</source>
-      <translation type="unfinished">
-      </translation>
+      <translation>Quit anyway</translation>
     </message>
     <message>
       <location filename="../src/qml/Main.qml" line="170" />
@@ -184,14 +178,12 @@
     <message>
       <location filename="../src/qml/Main.qml" line="627" />
       <source>生词本还是空的 · 按 Ctrl+D 加入当前词</source>
-      <translation type="unfinished">
-      </translation>
+      <translation>Vocabulary is empty · press Ctrl+D to add the current word</translation>
     </message>
     <message>
       <location filename="../src/qml/Main.qml" line="908" />
       <source>加入生词本 (Ctrl+D)</source>
-      <translation type="unfinished">
-      </translation>
+      <translation>Add to vocabulary (Ctrl+D)</translation>
     </message>
     <message>
       <location filename="../src/qml/Main.qml" line="643" />
@@ -400,26 +392,22 @@
     <message>
       <location filename="../src/qml/SettingsWindow.qml" line="270" />
       <source>语言</source>
-      <translation type="unfinished">
-      </translation>
+      <translation>Language</translation>
     </message>
     <message>
       <location filename="../src/qml/SettingsWindow.qml" line="271" />
       <source>中文 / English；切换后重启生效</source>
-      <translation type="unfinished">
-      </translation>
+      <translation>Chinese / English; restart to apply</translation>
     </message>
     <message>
       <location filename="../src/qml/SettingsWindow.qml" line="277" />
       <source>中文</source>
-      <translation type="unfinished">
-      </translation>
+      <translation>Chinese</translation>
     </message>
     <message>
       <location filename="../src/qml/SettingsWindow.qml" line="277" />
       <source>English</source>
-      <translation type="unfinished">
-      </translation>
+      <translation>English</translation>
     </message>
     <message>
       <location filename="../src/qml/SettingsWindow.qml" line="286" />
@@ -553,14 +541,12 @@
     <message>
       <location filename="../src/qml/SettingsWindow.qml" line="479" />
       <source>首次建立较慢：大字词典（如汉典、牛津高阶）单本可能需数分钟，索引体积可达原词典数倍；已完成的词典会保留，中断后只补未完成的</source>
-      <translation type="unfinished">
-      </translation>
+      <translation>First build is slow: large dictionaries (e.g. 汉典, Oxford) may take minutes each and the index can be several times the dictionary size; completed dictionaries are kept and an interruption only resumes the rest</translation>
     </message>
     <message>
       <location filename="../src/qml/SettingsWindow.qml" line="482" />
       <source>取消建立</source>
-      <translation type="unfinished">
-      </translation>
+      <translation>Cancel building</translation>
     </message>
     <message>
       <location filename="../src/qml/SettingsWindow.qml" line="483" />
@@ -832,8 +818,7 @@
     <message>
       <location filename="../src/qml/SettingsWindow.qml" line="871" />
       <source>构建</source>
-      <translation type="unfinished">
-      </translation>
+      <translation>build</translation>
     </message>
     <message>
       <location filename="../src/qml/SettingsWindow.qml" line="872" />
@@ -858,8 +843,7 @@
     <message>
       <location filename="../src/qml/SettingsWindow.qml" line="881" />
       <source>goldendict-ng 引擎（MDX/MDD/StarDict/DSL/XDXF/Dictd）· QtWebEngine 文章渲染</source>
-      <translation type="unfinished">
-      </translation>
+      <translation>goldendict-ng engine (MDX/MDD/StarDict/DSL/XDXF/Dictd) · QtWebEngine article rendering</translation>
     </message>
     <message>
       <location filename="../src/qml/SettingsWindow.qml" line="884" />
@@ -955,8 +939,8 @@
       <location filename="../src/qml/SidebarView.qml" line="114" />
       <source>%1 本词典 · %2 词条
 最后扫描：%3</source>
-      <translation type="unfinished">
-      </translation>
+      <translation>%1 dictionaries · %2 entries
+Last scan: %3</translation>
     </message>
   </context>
 </TS>

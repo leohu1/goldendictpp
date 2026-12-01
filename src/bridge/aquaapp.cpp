@@ -41,6 +41,7 @@ constexpr int kHotkeyId = 0xA0A0;
 UINT g_hotkeyMods = MOD_CONTROL | MOD_ALT;
 UINT g_hotkeyVk = 'Q';
 bool g_hotkeyRegistered = false;
+qint64 g_lastClipboardEventMs = 0;
 
 bool parseHotkey(const QString &sequence, UINT *mods, UINT *vk)
 {
@@ -73,31 +74,6 @@ bool parseHotkey(const QString &sequence, UINT *mods, UINT *vk)
 }
 
 // ---- Ctrl+C+C scan trigger ------------------------------------------------
-HHOOK g_keyboardHook = nullptr;
-AquaApp *g_hookOwner = nullptr;
-qint64 g_lastCopyMs = 0;
-qint64 g_lastClipboardEventMs = 0;
-
-LRESULT CALLBACK keyboardProc(int code, WPARAM wParam, LPARAM lParam)
-{
-    if (code == HC_ACTION && g_hookOwner
-        && (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN)) {
-        auto *info = reinterpret_cast<KBDLLHOOKSTRUCT *>(lParam);
-        const bool ctrl = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
-        if (info && ctrl && info->vkCode == 'C') {
-            const qint64 now = QDateTime::currentMSecsSinceEpoch();
-            if (g_lastCopyMs != 0 && now - g_lastCopyMs < 550) {
-                g_lastCopyMs = 0;
-                QMetaObject::invokeMethod(g_hookOwner, "handleDoubleCopy",
-                                          Qt::QueuedConnection);
-            } else {
-                g_lastCopyMs = now;
-            }
-        }
-    }
-    return CallNextHookEx(g_keyboardHook, code, wParam, lParam);
-}
-
 // Windows delivers WM_HOTKEY to the thread message queue, not to a widget, so a
 // native event filter is the simplest hook for a system-wide shortcut.
 class HotkeyFilter : public QAbstractNativeEventFilter

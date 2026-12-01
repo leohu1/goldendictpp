@@ -18,6 +18,7 @@ ApplicationWindow {
         { key: "appearance", label: qsTr("外观"),   icon: "contrast" },
         { key: "dicts",      label: qsTr("词典库"), icon: "book" },
         { key: "scan",       label: qsTr("取词"),   icon: "search" },
+        { key: "semantic",   label: qsTr("语义"),   icon: "book" },
         { key: "shortcuts",  label: qsTr("快捷键"), icon: "list" },
         { key: "about",      label: qsTr("关于"),   icon: "sidebar" }
     ]
@@ -125,6 +126,12 @@ ApplicationWindow {
         id: folderDialog
         title: qsTr("添加词典文件夹")
         onAccepted: dictList.addFolder(selectedFolder)
+    }
+
+    FolderDialog {
+        id: semanticFolderDialog
+        title: qsTr("选择语义模型目录（含 model_quantized.onnx / tokenizer.json）")
+        onAccepted: semantic.modelDir = selectedFolder.toString().replace("file:///", "")
     }
 
     Row {
@@ -722,6 +729,131 @@ ApplicationWindow {
                         SettingsRow { label: qsTr("取词弹窗");      hint: "Ctrl+Alt+X" }
                     }
 
+                    // ================= semantic =================
+                    Column {
+                        visible: win.current === "semantic"
+                        width: parent.width
+                        spacing: Metrics.cardGap
+
+                        SettingsHeader { text: qsTr("语义搜索") }
+
+                        SettingsRow {
+                            label: qsTr("提供方")
+                            hint: qsTr("离线模型（可选包，约 130 MB）或在线向量接口")
+
+                            AquaCombo {
+                                width: 200
+                                anchors.right: parent.right
+                                anchors.rightMargin: Metrics.rowPaddingX
+                                anchors.verticalCenter: parent.verticalCenter
+                                model: [qsTr("离线模型"), qsTr("在线接口")]
+                                currentIndex: semantic.provider === "online" ? 1 : 0
+                                onActivated: function (index) {
+                                    semantic.provider = index === 1 ? "online" : "local";
+                                }
+                            }
+                        }
+
+                        SettingsRow {
+                            label: qsTr("离线模型目录")
+                            hint: semantic.modelDir.length > 0
+                                  ? semantic.modelDir
+                                  : qsTr("未配置：运行 scripts/download-semantic-model.ps1 后选择该目录")
+
+                            Row {
+                                spacing: 8
+                                anchors.right: parent.right
+                                anchors.rightMargin: Metrics.rowPaddingX
+                                anchors.verticalCenter: parent.verticalCenter
+
+                                AquaButton {
+                                    text: qsTr("选择")
+                                    onClicked: semanticFolderDialog.open()
+                                }
+                                AquaButton {
+                                    text: qsTr("打开")
+                                    enabled: semantic.modelDir.length > 0
+                                    onClicked: Qt.openUrlExternally(
+                                        "file:///" + semantic.modelDir)
+                                }
+                            }
+                        }
+
+                        SettingsRow {
+                            label: qsTr("语义索引")
+                            hint: semantic.statusText
+
+                            AquaButton {
+                                anchors.right: parent.right
+                                anchors.rightMargin: Metrics.rowPaddingX
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: semantic.busy ? qsTr("建立中…")
+                                                    : (semantic.ready ? qsTr("重建索引")
+                                                                      : qsTr("建立索引"))
+                                primary: true
+                                enabled: !semantic.busy
+                                onClicked: semantic.buildIndex()
+                            }
+                        }
+
+                        SettingsRow {
+                            label: qsTr("接口地址")
+                            hint: qsTr("OpenAI 兼容 /embeddings 接口；其他向量服务可在此填入")
+                            visible: semantic.provider === "online"
+
+                            InputField {
+                                id: endpointField
+                                width: 200
+                                anchors.right: parent.right
+                                anchors.rightMargin: Metrics.rowPaddingX
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: semantic.endpoint
+                                placeholder: "https://api.openai.com/v1/embeddings"
+                                onCommitted: function (value) { semantic.endpoint = value; }
+                            }
+                        }
+
+                        SettingsRow {
+                            label: qsTr("API Key")
+                            hint: qsTr("保存在本地 settings.ini；请勿在共享电脑上填写")
+                            visible: semantic.provider === "online"
+
+                            InputField {
+                                id: apiKeyField
+                                width: 200
+                                anchors.right: parent.right
+                                anchors.rightMargin: Metrics.rowPaddingX
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: semantic.apiKey
+                                echoMode: TextInput.Password
+                                placeholder: "sk-…"
+                                onCommitted: function (value) { semantic.apiKey = value; }
+                            }
+                        }
+
+                        SettingsRow {
+                            label: qsTr("在线模型名")
+                            hint: qsTr("服务端的 embedding 模型 id")
+                            visible: semantic.provider === "online"
+
+                            InputField {
+                                id: remoteModelField
+                                width: 200
+                                anchors.right: parent.right
+                                anchors.rightMargin: Metrics.rowPaddingX
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: semantic.remoteModel
+                                placeholder: "text-embedding-3-small"
+                                onCommitted: function (value) { semantic.remoteModel = value; }
+                            }
+                        }
+
+                        SettingsRow {
+                            label: qsTr("用法")
+                            hint: qsTr("在搜索框输入 sem:<一句话或词>，例如 sem:心情很好、sem:walk slowly");
+                        }
+                    }
+
                     // ================= about =================
                     Column {
                         visible: win.current === "about"
@@ -767,6 +899,42 @@ ApplicationWindow {
         font.pixelSize: 13
         font.weight: Font.DemiBold
         color: Theme.label3
+    }
+
+    component InputField: Rectangle {
+        id: fieldRoot
+        property alias text: fieldInput.text
+        property alias echoMode: fieldInput.echoMode
+        property string placeholder: ""
+        signal committed(string value)
+
+        implicitHeight: 28
+        implicitWidth: 200
+        radius: 7
+        color: Theme.fill
+        border.width: 1
+        border.color: fieldInput.activeFocus ? Theme.accent : Theme.separator
+
+        TextInput {
+            id: fieldInput
+            anchors.left: parent.left
+            anchors.leftMargin: 10
+            anchors.right: parent.right
+            anchors.rightMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            font.pixelSize: 12
+            color: Theme.label
+            selectByMouse: true
+            clip: true
+            onEditingFinished: fieldRoot.committed(text)
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: fieldInput.text.length === 0
+                text: fieldRoot.placeholder
+                font.pixelSize: 12
+                color: Theme.label3
+            }
+        }
     }
 
     component SettingsRow: Rectangle {

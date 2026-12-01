@@ -803,6 +803,15 @@ SemanticSearch::SemanticSearch(DictLibrary *library, QObject *parent)
     , m_library(library)
 {
     loadSettings();
+    // Detect an existing index on startup so the settings page shows its size
+    // before the first query.
+    {
+        QFile metaFile(semanticDataDir() + QStringLiteral("/meta.json"));
+        if (metaFile.open(QIODevice::ReadOnly)) {
+            const QJsonObject meta = QJsonDocument::fromJson(metaFile.readAll()).object();
+            d->wordCount = meta.value(QStringLiteral("count")).toInt();
+        }
+    }
     d->status = statusText();
 }
 

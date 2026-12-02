@@ -4,8 +4,8 @@
 的现代化离线词典（Windows）。QML 外壳 + C++ 引擎，无边框毛玻璃界面，支持 MDX/MDD、全文检索、
 正则/模糊/语义查词与取词浮窗。
 
-![浅色](docs/screenshots/aqua-m3-light.png)
-![深色](docs/screenshots/aqua-m3-dark.png)
+![主界面（语义搜索）](docs/screenshots/semantic-search.png)
+![深色主题（多词典文章）](docs/screenshots/gdcore-dark.png)
 
 ## 状态
 
